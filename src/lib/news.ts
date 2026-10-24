@@ -1,0 +1,280 @@
+// Downloads every news source, turns each into the same simple shape (NewsItem),
+// and groups them by section. A broken source never breaks the others.
+
+import Parser from "rss-parser";
+import { cached } from "./cache";
+import { errorMessage, fetchJson, fetchText } from "./http";
+import { SECTIONS, type SectionDef, type SourceDef } from "./sources";
+import type { NewsItem, NewsResponse, SectionFeed, SourceStatus } from "./types";
+
+const PER_SOURCE = 15;
+const PER_SECTION = 45;
+const FEED_TTL = 4 * 60 * 1000; // keep each feed for 4 minutes (the page refreshes every 5)
+
+type RssItem = Parser.Item & {
+  "media:content"?: { $?: { url?: string; medium?: string; type?: string } } | { $?: { url?: string } }[];
+  "media:thumbnail"?: { $?: { url?: string } } | { $?: { url?: string } }[];
+  "media:group"?: { "media:content"?: { $?: { url?: string } }[] };
+  "content:encoded"?: string;
+  description?: string;
+};
+
+const parser: Parser<Record<string, unknown>, RssItem> = new Parser({
+  timeout: 10_000,
+  customFields: {
+    item: [
+      ["media:content", "media:content", { keepArray: false }],
+      ["media:thumbnail", "media:thumbnail", { keepArray: false }],
+      ["media:group", "media:group"],
+      ["content:encoded", "content:encoded"],
+      ["description", "description"],
+    ],
+  },
+});
+
+// ---------- small text helpers ----------
+
+const ENTITIES: Record<string, string> = {
+  amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", rsquo: "’", lsquo: "‘",
+  rdquo: "”", ldquo: "“", ndash: "–", mdash: "—", hellip: "…", pound: "£", euro: "€",
+};
+
+export function decodeEntities(s: string): string {
+  return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, code: string) => {
+    if (code[0] === "#") {
+      const n = code[1].toLowerCase() === "x" ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
+      return Number.isFinite(n) ? String.fromCodePoint(n) : m;
+    }
+    return ENTITIES[code.toLowerCase()] ?? m;
+  });
+}
+
+function stripHtml(s: string): string {
+  return decodeEntities(s.replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
+}
+
+function clip(s: string | undefined, max = 220): string | undefined {
+  if (!s) return undefined;
+  const t = stripHtml(s);
+  if (!t) return undefined;
+  return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
+}
+
+function toIso(d: string | undefined | null): string | null {
+  if (!d) return null;
+  const t = Date.parse(d);
+  return Number.isFinite(t) ? new Date(t).toISOString() : null;
+}
+
+function firstUrl(v: unknown): string | undefined {
+  if (!v) return undefined;
+  if (Array.isArray(v)) return firstUrl(v[0]);
+  if (typeof v === "object" && v && "$" in v) {
+    const url = (v as { $?: { url?: string } }).$?.url;
+    return url || undefined;
+  }
+  return undefined;
+}
+
+function imageFor(item: RssItem): string | undefined {
+  const fromMedia =
+    firstUrl(item["media:thumbnail"]) ??
+    firstUrl(item["media:content"]) ??
+    firstUrl(item["media:group"]?.["media:content"]);
+  if (fromMedia) return fromMedia;
+  if (item.enclosure?.url && (!item.enclosure.type || item.enclosure.type.startsWith("image"))) return item.enclosure.url;
+  const html = item["content:encoded"] ?? item.content ?? item.description ?? "";
+  const m = html.match(/<img[^>]+src=["']([^"']+)["']/i);
+  return m?.[1];
+}
+
+function safeLink(url: string | undefined): string | null {
+  if (!url) return null;
+  try {
+    const u = new URL(url.trim());
+    return u.protocol === "https:" || u.protocol === "http:" ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Some feeds (PC Gamer) are several MB because they include full articles; keep just the first items. */
+function trimFeed(xml: string, maxItems = 30): string {
+  if (xml.length < 1_500_000) return xml;
+  let idx = 0;
+  for (let i = 0; i < maxItems; i++) {
+    const next = xml.indexOf("</item>", idx);
+    if (next === -1) return xml;
+    idx = next + "</item>".length;
+  }
+  return `${xml.slice(0, idx)}</channel></rss>`;
+}
+
+// ---------- one loader per kind of source ----------
+
+async function loadRss(src: SourceDef & { kind: "rss" }, section: SectionDef["id"]): Promise<NewsItem[]> {
+  const xml = trimFeed(await fetchText(src.url));
+  const feed = await parser.parseString(xml);
+  const items: NewsItem[] = [];
+  for (const it of feed.items ?? []) {
+    const link = safeLink(it.link ?? (typeof it.guid === "string" && it.guid.startsWith("http") ? it.guid : undefined));
+    let title = it.title ? stripHtml(it.title) : "";
+    if (!link || !title) continue;
+    if (src.stripSuffix && title.endsWith(src.stripSuffix)) title = title.slice(0, -src.stripSuffix.length).trim();
+    items.push({
+      id: link,
+      title,
+      link,
+      source: src.name,
+      section,
+      publishedAt: toIso(it.isoDate ?? it.pubDate),
+      summary: clip(it.contentSnippet ?? it.summary ?? it.description),
+      image: safeLink(imageFor(it)) ?? undefined,
+    });
+  }
+  return newestFirst(items).slice(0, PER_SOURCE);
+}
+
+interface EspnArticle {
+  headline?: string;
+  description?: string;
+  published?: string;
+  type?: string;
+  images?: { url?: string }[];
+  links?: { web?: { href?: string } };
+}
+
+async function loadEspnNews(src: SourceDef & { kind: "espn-news" }, section: SectionDef["id"]): Promise<NewsItem[]> {
+  const results = await Promise.allSettled(
+    src.leagues.map((lg) =>
+      fetchJson<{ articles?: EspnArticle[] }>(`https://site.api.espn.com/apis/site/v2/sports/soccer/${lg}/news?limit=12`),
+    ),
+  );
+  const seen = new Set<string>();
+  const items: NewsItem[] = [];
+  for (const r of results) {
+    if (r.status !== "fulfilled") continue;
+    for (const a of r.value.articles ?? []) {
+      const link = safeLink(a.links?.web?.href);
+      if (!link || !a.headline || seen.has(link)) continue;
+      seen.add(link);
+      items.push({
+        id: link,
+        title: stripHtml(a.headline),
+        link,
+        source: src.name,
+        section,
+        publishedAt: toIso(a.published),
+        summary: clip(a.description),
+        image: safeLink(a.images?.[0]?.url) ?? undefined,
+      });
+    }
+  }
+  if (items.length === 0 && results.every((r) => r.status === "rejected")) {
+    throw (results[0] as PromiseRejectedResult).reason;
+  }
+  return newestFirst(items).slice(0, PER_SOURCE);
+}
+
+interface HnHit {
+  objectID: string;
+  title?: string;
+  url?: string | null;
+  points?: number;
+  num_comments?: number;
+  created_at?: string;
+}
+
+const AI_WORDS =
+  /\b(AI|A\.I\.|AGI|LLMs?|GPT[\w.-]*|ChatGPT|OpenAI|Anthropic|Claude|Gemini|DeepMind|Llama|Mistral|Copilot|machine learning|deep learning|neural|transformers?|chatbots?|agents?|agentic|inference|diffusion)\b/i;
+
+async function loadHn(src: SourceDef & { kind: "hn" }, section: SectionDef["id"]): Promise<NewsItem[]> {
+  const url =
+    `https://hn.algolia.com/api/v1/search_by_date?query=${encodeURIComponent(src.query)}` +
+    `&tags=story&numericFilters=points%3E%3D${src.minPoints}&hitsPerPage=60&typoTolerance=false`;
+  const data = await fetchJson<{ hits?: HnHit[] }>(url);
+  const items: NewsItem[] = [];
+  for (const h of data.hits ?? []) {
+    if (!h.title || !AI_WORDS.test(h.title)) continue;
+    const discussion = `https://news.ycombinator.com/item?id=${h.objectID}`;
+    const link = safeLink(h.url ?? undefined) ?? discussion;
+    items.push({
+      id: `hn-${h.objectID}`,
+      title: stripHtml(h.title),
+      link,
+      source: src.name,
+      section,
+      publishedAt: toIso(h.created_at),
+      summary: `${h.points ?? 0} points · ${h.num_comments ?? 0} comments on Hacker News`,
+    });
+  }
+  return items.slice(0, PER_SOURCE);
+}
+
+function loadSource(src: SourceDef, section: SectionDef["id"]): Promise<NewsItem[]> {
+  return cached(`news:${src.id}`, FEED_TTL, () => {
+    switch (src.kind) {
+      case "rss":
+        return loadRss(src, section);
+      case "espn-news":
+        return loadEspnNews(src, section);
+      case "hn":
+        return loadHn(src, section);
+    }
+  });
+}
+
+// ---------- putting it together ----------
+
+function newestFirst(items: NewsItem[]): NewsItem[] {
+  return [...items].sort((a, b) => (b.publishedAt ? Date.parse(b.publishedAt) : 0) - (a.publishedAt ? Date.parse(a.publishedAt) : 0));
+}
+
+/** Drop a summary that just repeats the headline (common on ESPN). */
+function tidySummary(it: NewsItem): NewsItem {
+  if (!it.summary) return it;
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "");
+  const s = norm(it.summary);
+  const t = norm(it.title);
+  return s === t || t.startsWith(s) || s.startsWith(t) ? { ...it, summary: undefined } : it;
+}
+
+function dedupe(items: NewsItem[]): NewsItem[] {
+  const seen = new Set<string>();
+  return items.filter((it) => {
+    const key = it.title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    if (seen.has(key) || seen.has(it.link)) return false;
+    seen.add(key);
+    seen.add(it.link);
+    return true;
+  });
+}
+
+/** Prefer items from the last 3 days (falls back to everything if a section is quiet), newest first. */
+function keepRecent(sorted: NewsItem[], max: number): NewsItem[] {
+  const recent = sorted.filter((it) => !it.publishedAt || Date.now() - Date.parse(it.publishedAt) < 3 * 86_400_000);
+  const pool = recent.length >= 12 ? recent : sorted;
+  return newestFirst(pool).slice(0, max);
+}
+
+async function loadSection(section: SectionDef): Promise<SectionFeed> {
+  const results = await Promise.allSettled(section.sources.map((s) => loadSource(s, section.id)));
+  const sources: SourceStatus[] = [];
+  let items: NewsItem[] = [];
+  results.forEach((r, i) => {
+    const s = section.sources[i];
+    if (r.status === "fulfilled") {
+      items = items.concat(r.value);
+      sources.push({ id: s.id, name: s.name, homepage: s.homepage, ok: true, count: r.value.length });
+    } else {
+      sources.push({ id: s.id, name: s.name, homepage: s.homepage, ok: false, count: 0, error: errorMessage(r.reason) });
+    }
+  });
+  items = keepRecent(dedupe(newestFirst(items)), PER_SECTION).map(tidySummary);
+  return { section: section.id, items, sources };
+}
+
+export async function getAllNews(): Promise<NewsResponse> {
+  const sections = await Promise.all(SECTIONS.map(loadSection));
+  return { fetchedAt: new Date().toISOString(), sections };
+}

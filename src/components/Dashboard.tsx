@@ -1,0 +1,865 @@
+"use client";
+
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { clockTime, timeAgo } from "@/lib/format";
+import { SECTION_META, SECTION_ORDER, accentStyle } from "@/lib/sections";
+import { mixedTop, splitLead } from "@/lib/stories";
+import type { MarketsResponse, NewsItem, NewsResponse, ScoresResponse, SectionFeed, SectionId, XResponse } from "@/lib/types";
+import { useFocusZones } from "@/lib/useFocusZones";
+import { useReducedMotion } from "@/lib/useReducedMotion";
+import { useSaved } from "@/lib/useSaved";
+import { ArrowRightIcon, CloseIcon, ExternalIcon, FocusIcon, PulseMark, RefreshIcon, SearchIcon } from "./Icons";
+import { LeadCard, LeadSkeleton, RowCard, RowSkeleton, ShowMore, TileCard, TileSkeleton } from "./NewsList";
+import { NewsMap } from "./NewsMap";
+import { Reader, ReaderProvider, useOpenReader, useReaderState } from "./Reader";
+import { ScoresPanel, ScoresStrip } from "./Scores";
+import { Ticker, TickerMarquee } from "./Ticker";
+import { XFeed, xPostToItem } from "./XFeed";
+
+type Tab = "all" | SectionId | "saved";
+const TABS: Tab[] = ["all", ...SECTION_ORDER, "saved"];
+const AUTO_REFRESH_MS = 5 * 60 * 1000;
+const LIVE_SCORES_MS = 60 * 1000;
+const FOCUS_KEY = "pulse.focus.v1";
+/** Cards shown at first in a section, and how many more each "Show more" adds. */
+const STEP = 9;
+const NO_ITEMS: NewsItem[] = [];
+
+const BLURB: Record<SectionId, string> = {
+  football: "Premier League, LaLiga and Champions League: news, live scores and fixtures.",
+  ai: "Models, labs, research and the AI industry.",
+  banking: "Investment banking deals, M&A, banks and stock markets.",
+  world: "Top international and political news.",
+  gaming: "Games, consoles and PC gaming news.",
+  x: "The latest posts on X for each of your topics.",
+};
+
+async function getJson<T>(path: string, force: boolean): Promise<T> {
+  const res = await fetch(force ? `${path}?refresh=1` : path, { cache: "no-store" });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()) as T;
+}
+
+function tabLabel(t: Tab): string {
+  if (t === "all") return "All";
+  if (t === "saved") return "Saved";
+  return SECTION_META[t].label;
+}
+
+function tabAccent(t: Tab): string {
+  if (t === "all") return "var(--color-ai)";
+  if (t === "saved") return "var(--color-banking)";
+  return SECTION_META[t].accent;
+}
+
+function matches(item: NewsItem, q: string): boolean {
+  return `${item.title} ${item.summary ?? ""} ${item.source}`.toLowerCase().includes(q);
+}
+
+function greeting(now: number): string {
+  if (!now) return "Your daily pulse";
+  const h = new Date(now).getHours();
+  if (h < 5) return "Good night";
+  if (h < 12) return "Good morning";
+  if (h < 18) return "Good afternoon";
+  return "Good evening";
+}
+
+/** j / k on the page (reader closed): move keyboard focus to the next / previous story card. */
+function moveStoryFocus(dir: 1 | -1, reduced: boolean) {
+  const links = Array.from(document.querySelectorAll<HTMLAnchorElement>("main a[data-story-link]"));
+  if (links.length === 0) return;
+  const cur = links.indexOf(document.activeElement as HTMLAnchorElement);
+  let next: number;
+  if (cur === -1) {
+    const top = (document.querySelector("header")?.getBoundingClientRect().bottom ?? 0) + 8;
+    const firstVisible = links.findIndex((a) => (a.closest("[data-story-id]") ?? a).getBoundingClientRect().top >= top);
+    next = firstVisible === -1 ? (dir > 0 ? 0 : links.length - 1) : firstVisible;
+  } else {
+    next = Math.min(links.length - 1, Math.max(0, cur + dir));
+  }
+  const link = links[next];
+  link.focus({ preventScroll: true });
+  (link.closest("[data-story-id]") ?? link).scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" });
+}
+
+export default function Dashboard() {
+  const [news, setNews] = useState<NewsResponse | null>(null);
+  const [scores, setScores] = useState<ScoresResponse | null>(null);
+  const [markets, setMarkets] = useState<MarketsResponse | null>(null);
+  const [x, setX] = useState<XResponse | null>(null);
+  const [errors, setErrors] = useState<Partial<Record<"news" | "scores" | "markets" | "x", string>>>({});
+  const [loading, setLoading] = useState(false);
+  const [updatedAt, setUpdatedAt] = useState<number | null>(null);
+  const [now, setNow] = useState(0);
+  const [tab, setTab] = useState<Tab>("all");
+  const [query, setQuery] = useState("");
+  const [focusMode, setFocusMode] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const { saved, isSaved, toggle } = useSaved();
+  const reduced = useReducedMotion();
+  const reader = useReaderState(reduced);
+  const readerOpenRef = useRef(false);
+  useLayoutEffect(() => {
+    readerOpenRef.current = !!reader.state;
+  });
+
+  // ---------- loading data ----------
+
+  const loadScores = useCallback(async (force = false) => {
+    try {
+      setScores(await getJson<ScoresResponse>("/api/scores", force));
+      setErrors((e) => ({ ...e, scores: undefined }));
+    } catch (err) {
+      setErrors((e) => ({ ...e, scores: (err as Error).message }));
+    }
+  }, []);
+
+  const loadAll = useCallback(
+    async (force = false) => {
+      setLoading(true);
+      const run = async <T,>(key: "news" | "markets" | "x", path: string, set: (v: T) => void) => {
+        try {
+          set(await getJson<T>(path, force));
+          setErrors((e) => ({ ...e, [key]: undefined }));
+        } catch (err) {
+          setErrors((e) => ({ ...e, [key]: (err as Error).message }));
+        }
+      };
+      await Promise.all([
+        run<NewsResponse>("news", "/api/news", setNews),
+        run<MarketsResponse>("markets", "/api/markets", setMarkets),
+        run<XResponse>("x", "/api/x", setX),
+        loadScores(force),
+      ]);
+      setUpdatedAt(Date.now());
+      setNow(Date.now());
+      setLoading(false);
+    },
+    [loadScores],
+  );
+
+  // First load, the 5-minute auto-refresh, and a clock tick so "5m ago" stays correct.
+  useEffect(() => {
+    setNow(Date.now());
+    void loadAll();
+    const refresh = setInterval(() => void loadAll(), AUTO_REFRESH_MS);
+    const tick = setInterval(() => setNow(Date.now()), 30_000);
+    return () => {
+      clearInterval(refresh);
+      clearInterval(tick);
+    };
+  }, [loadAll]);
+
+  // While a match is live, update scores every minute.
+  const hasLive = !!scores?.matches.some((m) => m.state === "in");
+  useEffect(() => {
+    if (!hasLive) return;
+    const id = setInterval(() => void loadScores(), LIVE_SCORES_MS);
+    return () => clearInterval(id);
+  }, [hasLive, loadScores]);
+
+  // Coming back to the tab after a while (e.g. waking the laptop): refresh if the data is old.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && updatedAt && Date.now() - updatedAt > AUTO_REFRESH_MS) void loadAll();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [updatedAt, loadAll]);
+
+  // ---------- tabs (remembered in the address bar, e.g. #football) ----------
+
+  useEffect(() => {
+    const fromHash = () => {
+      const h = window.location.hash.slice(1) as Tab;
+      setTab(TABS.includes(h) ? h : "all");
+    };
+    const onHashChange = () => {
+      fromHash();
+      window.scrollTo({ top: 0 });
+    };
+    fromHash();
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
+
+  const goTo = useCallback((t: Tab) => {
+    setTab(t);
+    const url = t === "all" ? window.location.pathname + window.location.search : `#${t}`;
+    window.history.replaceState(null, "", url);
+    window.scrollTo({ top: 0 });
+  }, []);
+
+  // ---------- focus mode (remembered in this browser) ----------
+
+  useEffect(() => {
+    try {
+      setFocusMode(window.localStorage.getItem(FOCUS_KEY) === "1");
+    } catch {
+      // storage blocked: start with focus mode off
+    }
+  }, []);
+
+  const toggleFocus = useCallback(() => {
+    setFocusMode((on) => {
+      try {
+        window.localStorage.setItem(FOCUS_KEY, on ? "0" : "1");
+      } catch {
+        // fine, it just won't be remembered
+      }
+      return !on;
+    });
+  }, []);
+
+  // ---------- keyboard: "/" search, "f" focus mode, j / k move between stories ----------
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (readerOpenRef.current || e.metaKey || e.ctrlKey || e.altKey) return; // the reader handles its own keys
+      const el = e.target as HTMLElement | null;
+      const typing = el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable);
+      if (typing) return;
+      if (e.key === "/") {
+        e.preventDefault();
+        searchRef.current?.focus();
+      } else if (e.key === "f") {
+        e.preventDefault();
+        toggleFocus();
+      } else if (e.key === "j" || e.key === "k") {
+        e.preventDefault();
+        moveStoryFocus(e.key === "j" ? 1 : -1, reduced);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [toggleFocus, reduced]);
+
+  // ---------- derived data ----------
+
+  const feeds = useMemo(() => {
+    const m = new Map<SectionId, SectionFeed>();
+    news?.sections.forEach((s) => m.set(s.section, s));
+    return m;
+  }, [news]);
+
+  const q = query.trim().toLowerCase();
+
+  const searchResults = useMemo(() => {
+    if (!q) return [];
+    let pool: NewsItem[] = [];
+    if (tab === "saved") pool = saved;
+    else {
+      const ids = tab === "all" ? SECTION_ORDER : [tab];
+      for (const id of ids) {
+        if (id === "x") pool = pool.concat((x?.posts ?? []).map(xPostToItem));
+        else pool = pool.concat(feeds.get(id)?.items ?? []);
+      }
+    }
+    return pool
+      .filter((it) => matches(it, q))
+      .sort((a, b) => (b.publishedAt ? Date.parse(b.publishedAt) : 0) - (a.publishedAt ? Date.parse(a.publishedAt) : 0));
+  }, [q, tab, feeds, x, saved]);
+
+  const view = q ? `search-${tab}` : tab;
+  useFocusZones(rootRef, focusMode, `${view}|${news ? 1 : 0}|${scores ? 1 : 0}|${markets ? 1 : 0}`);
+
+  const serverDown = errors.news && !news;
+  const rowProps = { now, isSaved, onToggleSave: toggle };
+  const rootStyle = {
+    ["--accent" as string]: tabAccent(tab),
+    ["--accent-2" as string]: tab === "all" ? "var(--color-world)" : tabAccent(tab),
+  } as CSSProperties;
+
+  // ---------- page ----------
+
+  return (
+    <ReaderProvider value={reader.open}>
+      <div ref={rootRef} className="relative min-h-dvh" style={rootStyle} data-focus-mode={focusMode ? "" : undefined}>
+        <div className="ambient" aria-hidden>
+          <div className="ambient__grid" />
+          <div className="ambient__glow ambient__glow--a" />
+          <div className="ambient__glow ambient__glow--b" />
+        </div>
+
+        <div className="relative z-10" inert={!!reader.state}>
+          <header className="glass sticky top-0 z-30">
+            <div className="mx-auto max-w-7xl px-4 sm:px-6">
+              <div className="flex h-16 items-center gap-2.5 sm:gap-3">
+                <button type="button" onClick={() => goTo("all")} className="flex shrink-0 items-center gap-2.5 rounded-xl" aria-label="Pulse, go to overview">
+                  <span className="relative grid size-9 place-items-center rounded-xl border border-[color-mix(in_srgb,var(--accent)_45%,transparent)] bg-surface text-[var(--accent)]">
+                    <span aria-hidden className="logo-glow absolute inset-0 rounded-xl shadow-[0_0_18px_-2px_var(--accent)]" />
+                    <PulseMark className="relative size-5" />
+                  </span>
+                  <span className="font-display text-[19px] font-bold tracking-tight max-[400px]:hidden">Pulse</span>
+                </button>
+
+                <label className="relative ml-1 flex min-w-0 flex-1 items-center sm:ml-4 sm:max-w-md">
+                  <span className="sr-only">Search headlines</span>
+                  <SearchIcon className="pointer-events-none absolute left-3.5 size-4 text-faint" />
+                  <input
+                    ref={searchRef}
+                    type="search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") {
+                        setQuery("");
+                        e.currentTarget.blur();
+                      }
+                    }}
+                    placeholder={tab === "all" ? "Search all headlines" : `Search ${tabLabel(tab)}`}
+                    className="h-10 w-full rounded-xl border border-line-2 bg-surface/80 pl-10 pr-9 text-[14.5px] text-ink placeholder:text-faint focus:border-[color-mix(in_srgb,var(--accent)_70%,transparent)] focus:shadow-[0_0_22px_-6px_var(--accent)] focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+                  />
+                  {query ? (
+                    <button type="button" onClick={() => setQuery("")} aria-label="Clear search" className="absolute right-2 grid size-7 place-items-center rounded-lg text-muted hover:text-ink">
+                      <CloseIcon className="size-3.5" />
+                    </button>
+                  ) : (
+                    <kbd className="pointer-events-none absolute right-3 hidden rounded-md border border-line-2 px-1.5 font-mono text-[11px] text-faint sm:block">/</kbd>
+                  )}
+                </label>
+
+                <div className="ml-auto flex shrink-0 items-center gap-2">
+                  <span className="hidden text-[12.5px] text-muted lg:block" aria-live="polite">
+                    {loading ? "Updating…" : updatedAt ? `Updated ${clockTime(new Date(updatedAt).toISOString())}` : ""}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={toggleFocus}
+                    aria-pressed={focusMode}
+                    className="icon-btn h-10 min-w-10 gap-2 px-2.5 text-[13.5px] font-medium sm:flex sm:px-3.5"
+                    title="Focus mode: dims everything except what you're reading (shortcut: f)"
+                  >
+                    <FocusIcon className="size-[18px]" />
+                    <span className="hidden sm:inline">Focus</span>
+                    <span className="sr-only sm:hidden">Focus mode</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void loadAll(true)}
+                    disabled={loading}
+                    className="icon-btn h-10 min-w-10 gap-2 px-2.5 text-[13.5px] font-medium sm:flex sm:px-3.5"
+                    aria-label="Refresh all feeds now"
+                    title="Refresh now (also refreshes automatically every 5 minutes)"
+                  >
+                    <RefreshIcon className={`size-[18px] ${loading ? "animate-spin" : ""}`} />
+                    <span className="hidden sm:inline">Refresh</span>
+                  </button>
+                </div>
+              </div>
+
+              <TabBar tab={tab} goTo={goTo} savedCount={saved.length} reduced={reduced} />
+            </div>
+            <div className="neon-rule" aria-hidden />
+          </header>
+
+          <main className="mx-auto max-w-7xl px-4 pb-20 pt-8 sm:px-6 sm:pt-10">
+            {serverDown ? (
+              <div role="alert" className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-down/40 bg-down/10 px-5 py-4 text-[14.5px]">
+                <span>Pulse couldn&apos;t load the news ({errors.news}). Check the app is still running, then try again.</span>
+                <button type="button" onClick={() => void loadAll(true)} className="pill" style={accentStyle(null, { ["--accent" as string]: "var(--color-down)" })}>
+                  Try again
+                </button>
+              </div>
+            ) : null}
+
+            <div key={view} className="fade-in">
+              {q ? (
+                <SearchResults query={query} tab={tab} results={searchResults} {...rowProps} />
+              ) : tab === "all" ? (
+                <Overview
+                  updatedAt={updatedAt}
+                  feeds={feeds}
+                  newsLoaded={!!news}
+                  scores={scores}
+                  markets={markets}
+                  x={x}
+                  errors={errors}
+                  goTo={goTo}
+                  {...rowProps}
+                />
+              ) : tab === "saved" ? (
+                <SavedView items={saved} goTo={goTo} {...rowProps} />
+              ) : (
+                <SectionView id={tab} feed={feeds.get(tab)} newsLoaded={!!news} scores={scores} markets={markets} x={x} errors={errors} query={query} {...rowProps} />
+              )}
+            </div>
+          </main>
+
+          <footer className="border-t border-line">
+            <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-8 text-[12.5px] leading-relaxed text-faint sm:px-6">
+              <p>
+                Headlines, pictures and summaries come straight from each publisher&apos;s public RSS feed or free API; every story links to
+                the original article. Scores: ESPN. Markets: Yahoo Finance (may be delayed). Refreshes automatically every 5 minutes.
+              </p>
+              <p className="hidden sm:block">
+                Shortcuts: <span className="text-muted">/</span> search · <span className="text-muted">j</span> /{" "}
+                <span className="text-muted">k</span> move between stories · <span className="text-muted">Enter</span> open ·{" "}
+                <span className="text-muted">f</span> focus mode · <span className="text-muted">Esc</span> close
+              </p>
+            </div>
+          </footer>
+        </div>
+
+        {reader.state ? (
+          <Reader state={reader.state} now={now} isSaved={isSaved} onToggleSave={toggle} onGo={reader.go} onClose={reader.close} />
+        ) : null}
+      </div>
+    </ReaderProvider>
+  );
+}
+
+// ---------- tab bar with the sliding neon indicator ----------
+
+function TabBar({ tab, goTo, savedCount, reduced }: { tab: Tab; goTo: (t: Tab) => void; savedCount: number; reduced: boolean }) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLSpanElement>(null);
+  const buttons = useRef(new Map<Tab, HTMLButtonElement>());
+  const [ready, setReady] = useState(false);
+
+  // Move the glowing bar under the active tab. Only `transform` changes, so the slide stays smooth.
+  const place = useCallback(() => {
+    const btn = buttons.current.get(tab);
+    const bar = barRef.current;
+    if (!btn || !bar) return;
+    const inset = 12;
+    bar.style.transform = `translateX(${btn.offsetLeft + inset}px) scaleX(${Math.max(btn.offsetWidth - inset * 2, 8) / 100})`;
+  }, [tab]);
+
+  useLayoutEffect(() => {
+    place();
+  }, [place]);
+
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => setReady(true));
+    const ro = new ResizeObserver(() => place());
+    buttons.current.forEach((b) => ro.observe(b));
+    void document.fonts?.ready.then(place);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
+  }, [place]);
+
+  // On a phone the tabs scroll sideways: keep the active one in view.
+  useEffect(() => {
+    const nav = scrollRef.current;
+    const btn = buttons.current.get(tab);
+    if (!nav || !btn) return;
+    const left = btn.offsetLeft - 16;
+    const right = btn.offsetLeft + btn.offsetWidth + 16;
+    const behavior = reduced ? "auto" : "smooth";
+    if (left < nav.scrollLeft) nav.scrollTo({ left, behavior });
+    else if (right > nav.scrollLeft + nav.clientWidth) nav.scrollTo({ left: right - nav.clientWidth, behavior });
+  }, [tab, reduced]);
+
+  return (
+    <nav ref={scrollRef} className="no-scrollbar -mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0" aria-label="Sections">
+      <div className="relative flex w-max gap-1 pb-2.5" style={{ ["--accent" as string]: tabAccent(tab) } as CSSProperties}>
+        {TABS.map((t) => {
+          const active = tab === t;
+          const meta = t !== "all" && t !== "saved" ? SECTION_META[t] : null;
+          return (
+            <button
+              key={t}
+              ref={(el) => {
+                if (el) buttons.current.set(t, el);
+                else buttons.current.delete(t);
+              }}
+              type="button"
+              onClick={() => goTo(t)}
+              aria-current={active ? "page" : undefined}
+              className={`flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-[14px] font-medium transition-colors ${
+                active ? "text-ink" : "text-muted hover:text-ink"
+              }`}
+              style={meta ? accentStyle(meta.id) : undefined}
+            >
+              {meta ? <span className={`neon-dot size-1.5 transition-opacity duration-300 ${active ? "opacity-100" : "opacity-45"}`} aria-hidden /> : null}
+              {tabLabel(t)}
+              {t === "saved" && savedCount > 0 ? (
+                <span className="rounded-full bg-banking/15 px-1.5 text-[11px] font-semibold text-banking">{savedCount}</span>
+              ) : null}
+            </button>
+          );
+        })}
+        <span ref={barRef} aria-hidden className="tab-indicator" style={ready ? undefined : { transition: "none" }} />
+      </div>
+    </nav>
+  );
+}
+
+// ---------- shared bits ----------
+
+interface RowProps {
+  now: number;
+  isSaved: (id: string) => boolean;
+  onToggleSave: (item: NewsItem) => void;
+}
+
+function BlockHeader({ id, title, sub, action }: { id: string; title: string; sub?: string; action?: React.ReactNode }) {
+  return (
+    <div className="mb-5">
+      <div className="mb-3 flex items-end justify-between gap-3">
+        <h2 id={id} className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 font-display text-[22px] font-semibold tracking-tight sm:text-[26px]">
+          <span className="neon-dot size-2.5 self-center" aria-hidden />
+          {title}
+          {sub ? <span className="font-sans text-[13px] font-medium tracking-normal text-muted">{sub}</span> : null}
+        </h2>
+        {action}
+      </div>
+      <div className="accent-rule" aria-hidden />
+    </div>
+  );
+}
+
+function SeeAll({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="pill group shrink-0">
+      {label}
+      <ArrowRightIcon className="size-4 transition-transform duration-300 group-hover:translate-x-0.5" />
+    </button>
+  );
+}
+
+function Unreachable() {
+  return <p className="rounded-[18px] border border-line bg-surface px-5 py-6 text-[14.5px] text-muted">Couldn&apos;t reach these sources just now. Pulse will try again at the next refresh.</p>;
+}
+
+function SourceLine({ feed }: { feed: SectionFeed }) {
+  return (
+    <p className="mt-4 text-[12px] text-faint">
+      From{" "}
+      {feed.sources.map((s, i) => (
+        <span key={s.id}>
+          {i > 0 ? " · " : ""}
+          <span className={s.ok ? "" : "text-down line-through"} title={s.ok ? `${s.count} items` : `Not loading: ${s.error}`}>
+            {s.name}
+          </span>
+        </span>
+      ))}
+    </p>
+  );
+}
+
+// ---------- the overview ("All" tab) ----------
+
+function Overview(
+  props: RowProps & {
+    updatedAt: number | null;
+    feeds: Map<SectionId, SectionFeed>;
+    newsLoaded: boolean;
+    scores: ScoresResponse | null;
+    markets: MarketsResponse | null;
+    x: XResponse | null;
+    errors: Partial<Record<string, string>>;
+    goTo: (t: Tab) => void;
+  },
+) {
+  const { now, updatedAt, feeds, newsLoaded, scores, markets, x, errors, goTo, isSaved, onToggleSave } = props;
+  const liveCount = scores?.matches.filter((m) => m.state === "in").length ?? 0;
+  // The map shows the major news: World & Politics, plus Markets stories that name a country.
+  const world = feeds.get("world");
+  const banking = feeds.get("banking");
+  const mapItems = useMemo(() => [...(world?.items ?? []), ...(banking?.items ?? [])], [world, banking]);
+
+  return (
+    <>
+      <section data-zone="hero" className="mb-7" aria-labelledby="today-heading">
+        <div className="rise">
+          <p className="text-[12.5px] font-semibold uppercase tracking-[0.22em] text-muted">{greeting(now)}</p>
+          <h1 id="today-heading" className="mt-2 font-display text-[36px] font-semibold leading-[1.02] tracking-tight sm:text-[52px]">
+            {now ? new Date(now).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }) : "Today"}
+          </h1>
+          <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[14px] text-muted">
+            <span className="inline-flex items-center gap-2">
+              <span className="neon-dot" aria-hidden />
+              {updatedAt ? `Updated ${timeAgo(new Date(updatedAt).toISOString(), now)}` : "Loading your feeds…"}
+            </span>
+            <span>Refreshes every 5 min</span>
+            {liveCount > 0 ? (
+              <button type="button" onClick={() => goTo("football")} className="inline-flex items-center gap-2 font-semibold text-ink hover:underline">
+                <span className="ping" aria-hidden />
+                {liveCount} live {liveCount === 1 ? "match" : "matches"}
+              </button>
+            ) : null}
+          </p>
+        </div>
+      </section>
+
+      <NewsMap items={mapItems} now={now} loaded={newsLoaded} showMarkets className="mb-7" />
+
+      <div data-zone="markets" className="rise mb-12" style={{ ["--i" as string]: 2 } as CSSProperties}>
+        <TickerMarquee data={markets} error={errors.markets} />
+      </div>
+
+      <section data-zone="scores" className="mb-14" style={accentStyle("football")} aria-labelledby="scores-heading">
+        <BlockHeader
+          id="scores-heading"
+          title="Scores & fixtures"
+          sub={liveCount > 0 ? `${liveCount} live now` : undefined}
+          action={<SeeAll label="All matches" onClick={() => goTo("football")} />}
+        />
+        <ScoresStrip data={scores} now={now} error={errors.scores} />
+      </section>
+
+      <div className="space-y-16">
+        {SECTION_ORDER.map((id) => (
+          <SectionBlock key={id} id={id} feed={feeds.get(id)} newsLoaded={newsLoaded} x={x} goTo={goTo} now={now} isSaved={isSaved} onToggleSave={onToggleSave} />
+        ))}
+      </div>
+    </>
+  );
+}
+
+/** One section on the overview: a big lead story and four compact ones. */
+function SectionBlock({ id, feed, newsLoaded, x, goTo, ...row }: RowProps & { id: SectionId; feed?: SectionFeed; newsLoaded: boolean; x: XResponse | null; goTo: (t: Tab) => void }) {
+  const open = useOpenReader();
+  const meta = SECTION_META[id];
+  const shown = useMemo(() => {
+    const { lead, rest } = splitLead(mixedTop(feed?.items ?? [], 8));
+    return lead ? [lead, ...rest.slice(0, 4)] : [];
+  }, [feed]);
+  const count = id === "x" ? (x?.posts.length ?? 0) : (feed?.items.length ?? 0);
+
+  return (
+    <section data-zone={`section-${id}`} style={accentStyle(id)} aria-labelledby={`block-${id}`}>
+      <BlockHeader
+        id={`block-${id}`}
+        title={meta.label}
+        sub={count > 0 ? `${count} ${id === "x" ? "posts" : "stories"}` : undefined}
+        action={<SeeAll label={count > 0 ? "See all" : "Open"} onClick={() => goTo(id)} />}
+      />
+      {id === "x" ? (
+        <XFeed data={x} query="" limit={4} {...row} />
+      ) : !newsLoaded ? (
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-5">
+          <LeadSkeleton />
+          <div className="grid content-start gap-3">
+            {[0, 1, 2, 3].map((i) => (
+              <RowSkeleton key={i} />
+            ))}
+          </div>
+        </div>
+      ) : shown.length > 0 ? (
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-5">
+          <LeadCard item={shown[0]} index={0} onOpen={() => open(shown, 0)} saved={row.isSaved(shown[0].id)} now={row.now} onToggleSave={row.onToggleSave} />
+          <div className="grid content-start gap-3 lg:grid-rows-4 lg:content-stretch">
+            {shown.slice(1).map((it, i) => (
+              <RowCard key={it.id} item={it} index={i + 1} onOpen={() => open(shown, i + 1)} saved={row.isSaved(it.id)} now={row.now} onToggleSave={row.onToggleSave} />
+            ))}
+          </div>
+        </div>
+      ) : (
+        <Unreachable />
+      )}
+      {feed ? <SourceLine feed={feed} /> : null}
+    </section>
+  );
+}
+
+// ---------- one section, full page ----------
+
+function SectionView({
+  id,
+  feed,
+  newsLoaded,
+  scores,
+  markets,
+  x,
+  errors,
+  query,
+  ...row
+}: RowProps & {
+  id: SectionId;
+  feed?: SectionFeed;
+  newsLoaded: boolean;
+  scores: ScoresResponse | null;
+  markets: MarketsResponse | null;
+  x: XResponse | null;
+  errors: Partial<Record<string, string>>;
+  query: string;
+}) {
+  const open = useOpenReader();
+  const meta = SECTION_META[id];
+  const [visible, setVisible] = useState(STEP);
+  const [batchStart, setBatchStart] = useState(0);
+  const { lead, rest } = useMemo(() => splitLead(feed?.items ?? []), [feed]);
+  const tiles = rest.slice(0, visible);
+  const context = lead ? [lead, ...tiles] : tiles;
+
+  return (
+    <div style={accentStyle(id)}>
+      <header data-zone="intro" className="rise mb-10">
+        <h1 className="neon-text flex items-center gap-3.5 font-display text-[36px] font-semibold leading-none tracking-tight sm:text-[52px]">
+          <span className="neon-dot size-3" aria-hidden />
+          {meta.label}
+        </h1>
+        <p className="mt-4 max-w-2xl text-[16px] leading-relaxed text-muted sm:text-[17px]">{BLURB[id]}</p>
+      </header>
+
+      {id === "world" ? <NewsMap items={feed?.items ?? NO_ITEMS} now={row.now} loaded={newsLoaded} showMarkets={false} className="mb-10" /> : null}
+
+      {id === "banking" ? (
+        <section data-zone="markets" className="mb-10" aria-label="Market indexes">
+          <Ticker data={markets} error={errors.markets} />
+        </section>
+      ) : null}
+
+      {id === "football" ? (
+        <section data-zone="scores" className="mb-12 rounded-[22px] border border-line bg-surface/70 p-4 sm:p-6" aria-labelledby="scores-panel-heading">
+          <h2 id="scores-panel-heading" className="mb-4 font-display text-[20px] font-semibold tracking-tight">
+            Scores &amp; fixtures
+          </h2>
+          <ScoresPanel data={scores} now={row.now} error={errors.scores} />
+        </section>
+      ) : null}
+
+      <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_230px]">
+        <section data-zone="stories" className="min-w-0" aria-label={`${meta.label} stories`}>
+          {id === "x" ? (
+            <XFeed data={x} query={query} {...row} />
+          ) : !newsLoaded ? (
+            <>
+              <LeadSkeleton horizontal />
+              <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {[0, 1, 2, 3, 4, 5].map((i) => (
+                  <TileSkeleton key={i} />
+                ))}
+              </div>
+            </>
+          ) : lead ? (
+            <>
+              <LeadCard item={lead} horizontal index={0} onOpen={() => open(context, 0)} saved={row.isSaved(lead.id)} now={row.now} onToggleSave={row.onToggleSave} />
+              <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {tiles.map((it, i) => (
+                  <TileCard
+                    key={it.id}
+                    item={it}
+                    index={Math.max(0, i - batchStart) + (batchStart ? 0 : 1)}
+                    onOpen={() => open(context, i + 1)}
+                    saved={row.isSaved(it.id)}
+                    now={row.now}
+                    onToggleSave={row.onToggleSave}
+                  />
+                ))}
+              </div>
+              {rest.length > visible ? (
+                <ShowMore
+                  remaining={rest.length - visible}
+                  step={STEP}
+                  onClick={() => {
+                    setBatchStart(visible);
+                    setVisible((v) => v + STEP);
+                  }}
+                />
+              ) : null}
+            </>
+          ) : (
+            <Unreachable />
+          )}
+        </section>
+
+        <aside data-zone="sources" className="space-y-4 lg:sticky lg:top-40 lg:self-start">
+          {feed ? (
+            <div className="rounded-[18px] border border-line bg-surface/80 p-5">
+              <h2 className="mb-3 text-[12px] font-semibold uppercase tracking-[0.16em] text-muted">Sources</h2>
+              <ul className="space-y-2.5 text-[14px]">
+                {feed.sources.map((s) => (
+                  <li key={s.id} className="flex items-center justify-between gap-2">
+                    <a href={s.homepage} target="_blank" rel="noopener noreferrer" className="flex min-w-0 items-center gap-2 text-ink hover:underline">
+                      <span
+                        className="neon-dot size-1.5"
+                        style={{ ["--accent" as string]: s.ok ? "var(--color-up)" : "var(--color-down)" } as CSSProperties}
+                        aria-hidden
+                      />
+                      <span className="truncate">{s.name}</span>
+                      <ExternalIcon className="size-3 shrink-0 text-faint" />
+                    </a>
+                    <span className={`shrink-0 text-[12.5px] ${s.ok ? "text-faint" : "text-down"}`}>{s.ok ? `${s.count}` : "not loading"}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {id === "x" ? (
+            <div className="rounded-[18px] border border-line bg-surface/80 p-5 text-[14px]">
+              <h2 className="mb-3 text-[12px] font-semibold uppercase tracking-[0.16em] text-muted">Topics searched</h2>
+              <ul className="space-y-2">
+                {(x?.topics ?? []).map((t) => (
+                  <li key={t.id} className="text-ink">
+                    {t.label}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+// ---------- search results and saved ----------
+
+function SearchResults({ query, tab, results, ...row }: RowProps & { query: string; tab: Tab; results: NewsItem[] }) {
+  const open = useOpenReader();
+  const [more, setMore] = useState({ query, count: STEP * 2 });
+  const count = more.query === query ? more.count : STEP * 2;
+  const shown = results.slice(0, count);
+  return (
+    <div data-zone="results">
+      <h1 className="font-display text-[26px] font-semibold tracking-tight sm:text-[32px]">
+        {results.length} {results.length === 1 ? "result" : "results"} for &ldquo;{query.trim()}&rdquo;
+      </h1>
+      <p className="mb-6 mt-1 text-[14px] text-muted">{tab === "all" ? "Searching every section" : `Searching ${tabLabel(tab)}`}</p>
+      {results.length === 0 ? (
+        <p className="rounded-[18px] border border-line bg-surface px-5 py-6 text-[14.5px] text-muted">
+          No headlines match. Try a different word, or switch to the All tab to search everything.
+        </p>
+      ) : (
+        <>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {shown.map((it, i) => (
+              <TileCard key={it.id} item={it} index={i % STEP} showSection onOpen={() => open(shown, i)} saved={row.isSaved(it.id)} now={row.now} onToggleSave={row.onToggleSave} />
+            ))}
+          </div>
+          {results.length > count ? <ShowMore remaining={results.length - count} step={STEP} onClick={() => setMore({ query, count: count + STEP })} /> : null}
+        </>
+      )}
+    </div>
+  );
+}
+
+function SavedView({ items, goTo, ...row }: RowProps & { items: NewsItem[]; goTo: (t: Tab) => void }) {
+  const open = useOpenReader();
+  return (
+    <div data-zone="saved" style={accentStyle("banking")}>
+      <header className="rise mb-10">
+        <h1 className="neon-text flex items-center gap-3.5 font-display text-[36px] font-semibold leading-none tracking-tight sm:text-[52px]">
+          <span className="neon-dot size-3" aria-hidden />
+          Saved
+        </h1>
+        <p className="mt-4 max-w-2xl text-[16px] leading-relaxed text-muted sm:text-[17px]">
+          Stories you bookmarked. They&apos;re kept in this browser, even after the news moves on.
+        </p>
+      </header>
+      {items.length === 0 ? (
+        <div className="rounded-[22px] border border-dashed border-line-2 bg-surface/60 px-6 py-12 text-center text-[15px] text-muted">
+          <p className="text-ink">Nothing saved yet.</p>
+          <p className="mt-1">Tap the bookmark on any story to keep it here.</p>
+          <button type="button" onClick={() => goTo("all")} className="pill mt-5">
+            Browse stories
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {items.map((it, i) => (
+            <TileCard key={it.id} item={it} index={i} showSection onOpen={() => open(items, i)} saved={row.isSaved(it.id)} now={row.now} onToggleSave={row.onToggleSave} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
