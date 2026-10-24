@@ -8,3 +8,5 @@ next-env.d.ts
 .env.local
 .vercel
 .playwright-mcp/
+.env*
+!.env.example
