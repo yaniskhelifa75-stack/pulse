@@ -4,20 +4,24 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { clockTime, timeAgo } from "@/lib/format";
 import { SECTION_META, SECTION_ORDER, accentStyle } from "@/lib/sections";
 import { mixedTop, splitLead } from "@/lib/stories";
-import type { MarketsResponse, NewsItem, NewsResponse, ScoresResponse, SectionFeed, SectionId, XResponse } from "@/lib/types";
+import type { MarketsResponse, NewsItem, NewsResponse, ScoresResponse, SectionFeed, SectionId } from "@/lib/types";
 import { useFocusZones } from "@/lib/useFocusZones";
 import { useReducedMotion } from "@/lib/useReducedMotion";
 import { useSaved } from "@/lib/useSaved";
+import { AthkarCard, AthkarView } from "./Athkar";
 import { ArrowRightIcon, CloseIcon, ExternalIcon, FocusIcon, PulseMark, RefreshIcon, SearchIcon } from "./Icons";
 import { LeadCard, LeadSkeleton, RowCard, RowSkeleton, ShowMore, TileCard, TileSkeleton } from "./NewsList";
+import { Leagues } from "./Leagues";
+import { LiveTV } from "./LiveTV";
 import { NewsMap } from "./NewsMap";
+import { MatchSheet, MatchSheetProvider, useMatchSheetState } from "./MatchSheet";
+import { PrayerTimes } from "./PrayerTimes";
 import { Reader, ReaderProvider, useOpenReader, useReaderState } from "./Reader";
 import { ScoresPanel, ScoresStrip } from "./Scores";
 import { Ticker, TickerMarquee } from "./Ticker";
-import { XFeed, xPostToItem } from "./XFeed";
 
-type Tab = "all" | SectionId | "saved";
-const TABS: Tab[] = ["all", ...SECTION_ORDER, "saved"];
+type Tab = "all" | SectionId | "athkar" | "saved";
+const TABS: Tab[] = ["all", ...SECTION_ORDER, "athkar", "saved"];
 const AUTO_REFRESH_MS = 5 * 60 * 1000;
 const LIVE_SCORES_MS = 60 * 1000;
 const FOCUS_KEY = "pulse.focus.v1";
@@ -26,12 +30,11 @@ const STEP = 9;
 const NO_ITEMS: NewsItem[] = [];
 
 const BLURB: Record<SectionId, string> = {
-  football: "Premier League, LaLiga and Champions League: news, live scores and fixtures.",
+  football: "The Premier League, LaLiga, Serie A, Bundesliga, Ligue 1 and Champions League: news, live scores, fixtures, tables and top scorers.",
   ai: "Models, labs, research and the AI industry.",
   banking: "Investment banking deals, M&A, banks and stock markets.",
   world: "Top international and political news.",
   gaming: "Games, consoles and PC gaming news.",
-  x: "The latest posts on X for each of your topics.",
 };
 
 async function getJson<T>(path: string, force: boolean): Promise<T> {
@@ -42,14 +45,21 @@ async function getJson<T>(path: string, force: boolean): Promise<T> {
 
 function tabLabel(t: Tab): string {
   if (t === "all") return "All";
+  if (t === "athkar") return "Athkar";
   if (t === "saved") return "Saved";
   return SECTION_META[t].label;
 }
 
 function tabAccent(t: Tab): string {
   if (t === "all") return "var(--color-ai)";
+  if (t === "athkar") return "var(--color-prayer)";
   if (t === "saved") return "var(--color-banking)";
   return SECTION_META[t].accent;
+}
+
+/** The news sections a search looks through: all of them on the All and Athkar tabs, otherwise just this one. */
+function searchScope(t: Tab): SectionId[] {
+  return t === "all" || t === "athkar" || t === "saved" ? SECTION_ORDER : [t];
 }
 
 function matches(item: NewsItem, q: string): boolean {
@@ -87,8 +97,7 @@ export default function Dashboard() {
   const [news, setNews] = useState<NewsResponse | null>(null);
   const [scores, setScores] = useState<ScoresResponse | null>(null);
   const [markets, setMarkets] = useState<MarketsResponse | null>(null);
-  const [x, setX] = useState<XResponse | null>(null);
-  const [errors, setErrors] = useState<Partial<Record<"news" | "scores" | "markets" | "x", string>>>({});
+  const [errors, setErrors] = useState<Partial<Record<"news" | "scores" | "markets", string>>>({});
   const [loading, setLoading] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const [now, setNow] = useState(0);
@@ -100,9 +109,11 @@ export default function Dashboard() {
   const { saved, isSaved, toggle } = useSaved();
   const reduced = useReducedMotion();
   const reader = useReaderState(reduced);
-  const readerOpenRef = useRef(false);
+  const matchSheet = useMatchSheetState(reduced);
+  const sheetOpen = !!reader.state || !!matchSheet.state;
+  const sheetOpenRef = useRef(false);
   useLayoutEffect(() => {
-    readerOpenRef.current = !!reader.state;
+    sheetOpenRef.current = sheetOpen;
   });
 
   // ---------- loading data ----------
@@ -119,7 +130,7 @@ export default function Dashboard() {
   const loadAll = useCallback(
     async (force = false) => {
       setLoading(true);
-      const run = async <T,>(key: "news" | "markets" | "x", path: string, set: (v: T) => void) => {
+      const run = async <T,>(key: "news" | "markets", path: string, set: (v: T) => void) => {
         try {
           set(await getJson<T>(path, force));
           setErrors((e) => ({ ...e, [key]: undefined }));
@@ -130,7 +141,6 @@ export default function Dashboard() {
       await Promise.all([
         run<NewsResponse>("news", "/api/news", setNews),
         run<MarketsResponse>("markets", "/api/markets", setMarkets),
-        run<XResponse>("x", "/api/x", setX),
         loadScores(force),
       ]);
       setUpdatedAt(Date.now());
@@ -152,13 +162,17 @@ export default function Dashboard() {
     };
   }, [loadAll]);
 
-  // While a match is live, update scores every minute.
-  const hasLive = !!scores?.matches.some((m) => m.state === "in");
+  // While a match is live, or one kicks off within 20 minutes (or should have started), update scores every minute.
+  const scoresBusy = !!scores?.matches.some((m) => {
+    if (m.state === "in") return true;
+    const t = Date.parse(m.date);
+    return m.state === "pre" && !m.calledOff && t - now < 20 * 60_000 && now - t < 3 * 60 * 60_000;
+  });
   useEffect(() => {
-    if (!hasLive) return;
+    if (!scoresBusy) return;
     const id = setInterval(() => void loadScores(), LIVE_SCORES_MS);
     return () => clearInterval(id);
-  }, [hasLive, loadScores]);
+  }, [scoresBusy, loadScores]);
 
   // Coming back to the tab after a while (e.g. waking the laptop): refresh if the data is old.
   useEffect(() => {
@@ -217,7 +231,7 @@ export default function Dashboard() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (readerOpenRef.current || e.metaKey || e.ctrlKey || e.altKey) return; // the reader handles its own keys
+      if (sheetOpenRef.current || e.metaKey || e.ctrlKey || e.altKey) return; // the reader and match sheet handle their own keys
       const el = e.target as HTMLElement | null;
       const typing = el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable);
       if (typing) return;
@@ -250,17 +264,11 @@ export default function Dashboard() {
     if (!q) return [];
     let pool: NewsItem[] = [];
     if (tab === "saved") pool = saved;
-    else {
-      const ids = tab === "all" ? SECTION_ORDER : [tab];
-      for (const id of ids) {
-        if (id === "x") pool = pool.concat((x?.posts ?? []).map(xPostToItem));
-        else pool = pool.concat(feeds.get(id)?.items ?? []);
-      }
-    }
+    else for (const id of searchScope(tab)) pool = pool.concat(feeds.get(id)?.items ?? []);
     return pool
       .filter((it) => matches(it, q))
       .sort((a, b) => (b.publishedAt ? Date.parse(b.publishedAt) : 0) - (a.publishedAt ? Date.parse(a.publishedAt) : 0));
-  }, [q, tab, feeds, x, saved]);
+  }, [q, tab, feeds, saved]);
 
   const view = q ? `search-${tab}` : tab;
   useFocusZones(rootRef, focusMode, `${view}|${news ? 1 : 0}|${scores ? 1 : 0}|${markets ? 1 : 0}`);
@@ -276,137 +284,152 @@ export default function Dashboard() {
 
   return (
     <ReaderProvider value={reader.open}>
-      <div ref={rootRef} className="relative min-h-dvh" style={rootStyle} data-focus-mode={focusMode ? "" : undefined}>
-        <div className="ambient" aria-hidden>
-          <div className="ambient__grid" />
-          <div className="ambient__glow ambient__glow--a" />
-          <div className="ambient__glow ambient__glow--b" />
-        </div>
+      <MatchSheetProvider value={matchSheet.open}>
+        <div ref={rootRef} className="relative min-h-dvh" style={rootStyle} data-focus-mode={focusMode ? "" : undefined}>
+          <div className="ambient" aria-hidden>
+            <div className="ambient__grid" />
+            <div className="ambient__glow ambient__glow--a" />
+            <div className="ambient__glow ambient__glow--b" />
+          </div>
 
-        <div className="relative z-10" inert={!!reader.state}>
-          <header className="glass sticky top-0 z-30">
-            <div className="mx-auto max-w-7xl px-4 sm:px-6">
-              <div className="flex h-16 items-center gap-2.5 sm:gap-3">
-                <button type="button" onClick={() => goTo("all")} className="flex shrink-0 items-center gap-2.5 rounded-xl" aria-label="Pulse, go to overview">
-                  <span className="relative grid size-9 place-items-center rounded-xl border border-[color-mix(in_srgb,var(--accent)_45%,transparent)] bg-surface text-[var(--accent)]">
-                    <span aria-hidden className="logo-glow absolute inset-0 rounded-xl shadow-[0_0_18px_-2px_var(--accent)]" />
-                    <PulseMark className="relative size-5" />
-                  </span>
-                  <span className="font-display text-[19px] font-bold tracking-tight max-[400px]:hidden">Pulse</span>
-                </button>
-
-                <label className="relative ml-1 flex min-w-0 flex-1 items-center sm:ml-4 sm:max-w-md">
-                  <span className="sr-only">Search headlines</span>
-                  <SearchIcon className="pointer-events-none absolute left-3.5 size-4 text-faint" />
-                  <input
-                    ref={searchRef}
-                    type="search"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Escape") {
-                        setQuery("");
-                        e.currentTarget.blur();
-                      }
-                    }}
-                    placeholder={tab === "all" ? "Search all headlines" : `Search ${tabLabel(tab)}`}
-                    className="h-10 w-full rounded-xl border border-line-2 bg-surface/80 pl-10 pr-9 text-[14.5px] text-ink placeholder:text-faint focus:border-[color-mix(in_srgb,var(--accent)_70%,transparent)] focus:shadow-[0_0_22px_-6px_var(--accent)] focus:outline-none [&::-webkit-search-cancel-button]:hidden"
-                  />
-                  {query ? (
-                    <button type="button" onClick={() => setQuery("")} aria-label="Clear search" className="absolute right-2 grid size-7 place-items-center rounded-lg text-muted hover:text-ink">
-                      <CloseIcon className="size-3.5" />
-                    </button>
-                  ) : (
-                    <kbd className="pointer-events-none absolute right-3 hidden rounded-md border border-line-2 px-1.5 font-mono text-[11px] text-faint sm:block">/</kbd>
-                  )}
-                </label>
-
-                <div className="ml-auto flex shrink-0 items-center gap-2">
-                  <span className="hidden text-[12.5px] text-muted lg:block" aria-live="polite">
-                    {loading ? "Updating…" : updatedAt ? `Updated ${clockTime(new Date(updatedAt).toISOString())}` : ""}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={toggleFocus}
-                    aria-pressed={focusMode}
-                    className="icon-btn h-10 min-w-10 gap-2 px-2.5 text-[13.5px] font-medium sm:flex sm:px-3.5"
-                    title="Focus mode: dims everything except what you're reading (shortcut: f)"
-                  >
-                    <FocusIcon className="size-[18px]" />
-                    <span className="hidden sm:inline">Focus</span>
-                    <span className="sr-only sm:hidden">Focus mode</span>
+          <div className="relative z-10" inert={sheetOpen}>
+            <header className="glass sticky top-0 z-30">
+              <div className="mx-auto max-w-7xl px-4 sm:px-6">
+                <div className="flex h-16 items-center gap-2.5 sm:gap-3">
+                  <button type="button" onClick={() => goTo("all")} className="flex shrink-0 items-center gap-2.5 rounded-xl" aria-label="Pulse, go to overview">
+                    <span className="relative grid size-9 place-items-center rounded-xl border border-[color-mix(in_srgb,var(--accent)_45%,transparent)] bg-surface text-[var(--accent)]">
+                      <span aria-hidden className="logo-glow absolute inset-0 rounded-xl shadow-[0_0_18px_-2px_var(--accent)]" />
+                      <PulseMark animated className="relative size-5" />
+                    </span>
+                    <span className="font-display text-[19px] font-bold tracking-tight max-[400px]:hidden">Pulse</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => void loadAll(true)}
-                    disabled={loading}
-                    className="icon-btn h-10 min-w-10 gap-2 px-2.5 text-[13.5px] font-medium sm:flex sm:px-3.5"
-                    aria-label="Refresh all feeds now"
-                    title="Refresh now (also refreshes automatically every 5 minutes)"
-                  >
-                    <RefreshIcon className={`size-[18px] ${loading ? "animate-spin" : ""}`} />
-                    <span className="hidden sm:inline">Refresh</span>
+
+                  <label className="relative ml-1 flex min-w-0 flex-1 items-center sm:ml-4 sm:max-w-md">
+                    <span className="sr-only">Search headlines</span>
+                    <SearchIcon className="pointer-events-none absolute left-3.5 size-4 text-faint" />
+                    <input
+                      ref={searchRef}
+                      type="search"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") {
+                          setQuery("");
+                          e.currentTarget.blur();
+                        }
+                      }}
+                      placeholder={tab === "all" || tab === "athkar" ? "Search all headlines" : `Search ${tabLabel(tab)}`}
+                      className="h-10 w-full rounded-xl border border-line-2 bg-surface/80 pl-10 pr-9 text-[14.5px] text-ink placeholder:text-faint focus:border-[color-mix(in_srgb,var(--accent)_70%,transparent)] focus:shadow-[0_0_22px_-6px_var(--accent)] focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+                    />
+                    {query ? (
+                      <button type="button" onClick={() => setQuery("")} aria-label="Clear search" className="absolute right-2 grid size-7 place-items-center rounded-lg text-muted hover:text-ink">
+                        <CloseIcon className="size-3.5" />
+                      </button>
+                    ) : (
+                      <kbd className="pointer-events-none absolute right-3 hidden rounded-md border border-line-2 px-1.5 font-mono text-[11px] text-faint sm:block">/</kbd>
+                    )}
+                  </label>
+
+                  <div className="ml-auto flex shrink-0 items-center gap-2">
+                    <span className="hidden text-[12.5px] text-muted lg:block" aria-live="polite">
+                      {loading ? "Updating…" : updatedAt ? `Updated ${clockTime(new Date(updatedAt).toISOString())}` : ""}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={toggleFocus}
+                      aria-pressed={focusMode}
+                      className="icon-btn h-10 min-w-10 gap-2 px-2.5 text-[13.5px] font-medium sm:flex sm:px-3.5"
+                      title="Focus mode: dims everything except what you're reading (shortcut: f)"
+                    >
+                      <FocusIcon className="size-[18px]" />
+                      <span className="hidden sm:inline">Focus</span>
+                      <span className="sr-only sm:hidden">Focus mode</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void loadAll(true)}
+                      disabled={loading}
+                      className="icon-btn h-10 min-w-10 gap-2 px-2.5 text-[13.5px] font-medium sm:flex sm:px-3.5"
+                      aria-label="Refresh all feeds now"
+                      title="Refresh now (also refreshes automatically every 5 minutes)"
+                    >
+                      <RefreshIcon className={`size-[18px] ${loading ? "animate-spin" : ""}`} />
+                      <span className="hidden sm:inline">Refresh</span>
+                    </button>
+                  </div>
+                </div>
+
+                <TabBar tab={tab} goTo={goTo} savedCount={saved.length} reduced={reduced} />
+              </div>
+              <div className="neon-rule" aria-hidden />
+            </header>
+
+            <main className="mx-auto max-w-7xl px-4 pb-20 pt-8 sm:px-6 sm:pt-10">
+              {serverDown ? (
+                <div role="alert" className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-down/40 bg-down/10 px-5 py-4 text-[14.5px]">
+                  <span>Pulse couldn&apos;t load the news ({errors.news}). Check the app is still running, then try again.</span>
+                  <button type="button" onClick={() => void loadAll(true)} className="pill" style={accentStyle(null, { ["--accent" as string]: "var(--color-down)" })}>
+                    Try again
                   </button>
                 </div>
+              ) : null}
+
+              <div key={view} className="fade-in">
+                {q ? (
+                  <SearchResults query={query} tab={tab} results={searchResults} {...rowProps} />
+                ) : tab === "all" ? (
+                  <Overview
+                    updatedAt={updatedAt}
+                    feeds={feeds}
+                    newsLoaded={!!news}
+                    scores={scores}
+                    markets={markets}
+                    errors={errors}
+                    goTo={goTo}
+                    {...rowProps}
+                  />
+                ) : tab === "saved" ? (
+                  <SavedView items={saved} goTo={goTo} {...rowProps} />
+                ) : tab === "athkar" ? (
+                  <AthkarView now={now} />
+                ) : (
+                  <SectionView
+                    id={tab}
+                    feed={feeds.get(tab)}
+                    newsLoaded={!!news}
+                    scores={scores}
+                    markets={markets}
+                    errors={errors}
+                    updatedAt={updatedAt}
+                    {...rowProps}
+                  />
+                )}
               </div>
+            </main>
 
-              <TabBar tab={tab} goTo={goTo} savedCount={saved.length} reduced={reduced} />
-            </div>
-            <div className="neon-rule" aria-hidden />
-          </header>
-
-          <main className="mx-auto max-w-7xl px-4 pb-20 pt-8 sm:px-6 sm:pt-10">
-            {serverDown ? (
-              <div role="alert" className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-down/40 bg-down/10 px-5 py-4 text-[14.5px]">
-                <span>Pulse couldn&apos;t load the news ({errors.news}). Check the app is still running, then try again.</span>
-                <button type="button" onClick={() => void loadAll(true)} className="pill" style={accentStyle(null, { ["--accent" as string]: "var(--color-down)" })}>
-                  Try again
-                </button>
+            <footer className="border-t border-line">
+              <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-8 text-[12.5px] leading-relaxed text-faint sm:px-6">
+                <p>
+                  Headlines, pictures and summaries come straight from each publisher&apos;s public RSS feed or free API. Tap a story to read
+                  it here: the key points are the article&apos;s own sentences, picked automatically, and the original is always one tap away.
+                  Subscriber-only stories show just the feed&apos;s summary. Scores and match details: ESPN. Markets: Yahoo Finance (may be
+                  delayed). Athkar: Hisn al-Muslim. Refreshes automatically every 5 minutes.
+                </p>
+                <p className="hidden sm:block">
+                  Shortcuts: <span className="text-muted">/</span> search · <span className="text-muted">j</span> /{" "}
+                  <span className="text-muted">k</span> move between stories · <span className="text-muted">Enter</span> open ·{" "}
+                  <span className="text-muted">f</span> focus mode · <span className="text-muted">Esc</span> close
+                </p>
               </div>
-            ) : null}
+            </footer>
+          </div>
 
-            <div key={view} className="fade-in">
-              {q ? (
-                <SearchResults query={query} tab={tab} results={searchResults} {...rowProps} />
-              ) : tab === "all" ? (
-                <Overview
-                  updatedAt={updatedAt}
-                  feeds={feeds}
-                  newsLoaded={!!news}
-                  scores={scores}
-                  markets={markets}
-                  x={x}
-                  errors={errors}
-                  goTo={goTo}
-                  {...rowProps}
-                />
-              ) : tab === "saved" ? (
-                <SavedView items={saved} goTo={goTo} {...rowProps} />
-              ) : (
-                <SectionView id={tab} feed={feeds.get(tab)} newsLoaded={!!news} scores={scores} markets={markets} x={x} errors={errors} query={query} {...rowProps} />
-              )}
-            </div>
-          </main>
-
-          <footer className="border-t border-line">
-            <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-8 text-[12.5px] leading-relaxed text-faint sm:px-6">
-              <p>
-                Headlines, pictures and summaries come straight from each publisher&apos;s public RSS feed or free API; every story links to
-                the original article. Scores: ESPN. Markets: Yahoo Finance (may be delayed). Refreshes automatically every 5 minutes.
-              </p>
-              <p className="hidden sm:block">
-                Shortcuts: <span className="text-muted">/</span> search · <span className="text-muted">j</span> /{" "}
-                <span className="text-muted">k</span> move between stories · <span className="text-muted">Enter</span> open ·{" "}
-                <span className="text-muted">f</span> focus mode · <span className="text-muted">Esc</span> close
-              </p>
-            </div>
-          </footer>
+          {reader.state ? (
+            <Reader state={reader.state} now={now} isSaved={isSaved} onToggleSave={toggle} onGo={reader.go} onClose={reader.close} />
+          ) : null}
+          {matchSheet.state ? <MatchSheet state={matchSheet.state} now={now} onClose={matchSheet.close} /> : null}
         </div>
-
-        {reader.state ? (
-          <Reader state={reader.state} now={now} isSaved={isSaved} onToggleSave={toggle} onGo={reader.go} onClose={reader.close} />
-        ) : null}
-      </div>
+      </MatchSheetProvider>
     </ReaderProvider>
   );
 }
@@ -460,7 +483,8 @@ function TabBar({ tab, goTo, savedCount, reduced }: { tab: Tab; goTo: (t: Tab) =
       <div className="relative flex w-max gap-1 pb-2.5" style={{ ["--accent" as string]: tabAccent(tab) } as CSSProperties}>
         {TABS.map((t) => {
           const active = tab === t;
-          const meta = t !== "all" && t !== "saved" ? SECTION_META[t] : null;
+          const meta = t !== "all" && t !== "saved" && t !== "athkar" ? SECTION_META[t] : null;
+          const dot = meta ? accentStyle(meta.id) : t === "athkar" ? ({ ["--accent" as string]: tabAccent(t) } as CSSProperties) : undefined;
           return (
             <button
               key={t}
@@ -474,9 +498,9 @@ function TabBar({ tab, goTo, savedCount, reduced }: { tab: Tab; goTo: (t: Tab) =
               className={`flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-[14px] font-medium transition-colors ${
                 active ? "text-ink" : "text-muted hover:text-ink"
               }`}
-              style={meta ? accentStyle(meta.id) : undefined}
+              style={dot}
             >
-              {meta ? <span className={`neon-dot size-1.5 transition-opacity duration-300 ${active ? "opacity-100" : "opacity-45"}`} aria-hidden /> : null}
+              {dot ? <span className={`neon-dot size-1.5 transition-opacity duration-300 ${active ? "opacity-100" : "opacity-45"}`} aria-hidden /> : null}
               {tabLabel(t)}
               {t === "saved" && savedCount > 0 ? (
                 <span className="rounded-full bg-banking/15 px-1.5 text-[11px] font-semibold text-banking">{savedCount}</span>
@@ -534,7 +558,7 @@ function SourceLine({ feed }: { feed: SectionFeed }) {
       {feed.sources.map((s, i) => (
         <span key={s.id}>
           {i > 0 ? " · " : ""}
-          <span className={s.ok ? "" : "text-down line-through"} title={s.ok ? `${s.count} items` : `Not loading: ${s.error}`}>
+          <span className={s.ok ? "" : "text-down line-through"} title={s.ok ? `${s.count} items` : `Not loading: ${s.hint ?? s.error}`}>
             {s.name}
           </span>
         </span>
@@ -552,12 +576,11 @@ function Overview(
     newsLoaded: boolean;
     scores: ScoresResponse | null;
     markets: MarketsResponse | null;
-    x: XResponse | null;
     errors: Partial<Record<string, string>>;
     goTo: (t: Tab) => void;
   },
 ) {
-  const { now, updatedAt, feeds, newsLoaded, scores, markets, x, errors, goTo, isSaved, onToggleSave } = props;
+  const { now, updatedAt, feeds, newsLoaded, scores, markets, errors, goTo, isSaved, onToggleSave } = props;
   const liveCount = scores?.matches.filter((m) => m.state === "in").length ?? 0;
   // The map shows the major news: World & Politics, plus Markets stories that name a country.
   const world = feeds.get("world");
@@ -566,7 +589,7 @@ function Overview(
 
   return (
     <>
-      <section data-zone="hero" className="mb-7" aria-labelledby="today-heading">
+      <section data-zone="hero" className="mb-7 grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-end lg:gap-8" aria-labelledby="today-heading">
         <div className="rise">
           <p className="text-[12.5px] font-semibold uppercase tracking-[0.22em] text-muted">{greeting(now)}</p>
           <h1 id="today-heading" className="mt-2 font-display text-[36px] font-semibold leading-[1.02] tracking-tight sm:text-[52px]">
@@ -586,9 +609,14 @@ function Overview(
             ) : null}
           </p>
         </div>
+        <div className="rise" style={{ ["--i" as string]: 1 } as CSSProperties}>
+          <PrayerTimes />
+        </div>
       </section>
 
       <NewsMap items={mapItems} now={now} loaded={newsLoaded} showMarkets className="mb-7" />
+
+      <LiveTV className="mb-7" />
 
       <div data-zone="markets" className="rise mb-12" style={{ ["--i" as string]: 2 } as CSSProperties}>
         <TickerMarquee data={markets} error={errors.markets} />
@@ -606,34 +634,36 @@ function Overview(
 
       <div className="space-y-16">
         {SECTION_ORDER.map((id) => (
-          <SectionBlock key={id} id={id} feed={feeds.get(id)} newsLoaded={newsLoaded} x={x} goTo={goTo} now={now} isSaved={isSaved} onToggleSave={onToggleSave} />
+          <SectionBlock key={id} id={id} feed={feeds.get(id)} newsLoaded={newsLoaded} goTo={goTo} now={now} isSaved={isSaved} onToggleSave={onToggleSave} />
         ))}
+        <section data-zone="section-athkar" style={{ ["--accent" as string]: tabAccent("athkar") } as CSSProperties} aria-labelledby="block-athkar">
+          <BlockHeader id="block-athkar" title="Athkar" sub="Morning and evening remembrance" />
+          <AthkarCard now={now} onOpen={() => goTo("athkar")} />
+        </section>
       </div>
     </>
   );
 }
 
 /** One section on the overview: a big lead story and four compact ones. */
-function SectionBlock({ id, feed, newsLoaded, x, goTo, ...row }: RowProps & { id: SectionId; feed?: SectionFeed; newsLoaded: boolean; x: XResponse | null; goTo: (t: Tab) => void }) {
+function SectionBlock({ id, feed, newsLoaded, goTo, ...row }: RowProps & { id: SectionId; feed?: SectionFeed; newsLoaded: boolean; goTo: (t: Tab) => void }) {
   const open = useOpenReader();
   const meta = SECTION_META[id];
   const shown = useMemo(() => {
     const { lead, rest } = splitLead(mixedTop(feed?.items ?? [], 8));
     return lead ? [lead, ...rest.slice(0, 4)] : [];
   }, [feed]);
-  const count = id === "x" ? (x?.posts.length ?? 0) : (feed?.items.length ?? 0);
+  const count = feed?.items.length ?? 0;
 
   return (
     <section data-zone={`section-${id}`} style={accentStyle(id)} aria-labelledby={`block-${id}`}>
       <BlockHeader
         id={`block-${id}`}
         title={meta.label}
-        sub={count > 0 ? `${count} ${id === "x" ? "posts" : "stories"}` : undefined}
+        sub={count > 0 ? `${count} stories` : undefined}
         action={<SeeAll label={count > 0 ? "See all" : "Open"} onClick={() => goTo(id)} />}
       />
-      {id === "x" ? (
-        <XFeed data={x} query="" limit={4} {...row} />
-      ) : !newsLoaded ? (
+      {!newsLoaded ? (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-5">
           <LeadSkeleton />
           <div className="grid content-start gap-3">
@@ -667,9 +697,8 @@ function SectionView({
   newsLoaded,
   scores,
   markets,
-  x,
   errors,
-  query,
+  updatedAt,
   ...row
 }: RowProps & {
   id: SectionId;
@@ -677,9 +706,8 @@ function SectionView({
   newsLoaded: boolean;
   scores: ScoresResponse | null;
   markets: MarketsResponse | null;
-  x: XResponse | null;
   errors: Partial<Record<string, string>>;
-  query: string;
+  updatedAt: number | null;
 }) {
   const open = useOpenReader();
   const meta = SECTION_META[id];
@@ -716,11 +744,12 @@ function SectionView({
         </section>
       ) : null}
 
+      {/* League tables and leaders; they reload (from Pulse's 30-minute copy) whenever the page refreshes. */}
+      {id === "football" ? <Leagues refreshKey={updatedAt} /> : null}
+
       <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_230px]">
         <section data-zone="stories" className="min-w-0" aria-label={`${meta.label} stories`}>
-          {id === "x" ? (
-            <XFeed data={x} query={query} {...row} />
-          ) : !newsLoaded ? (
+          {!newsLoaded ? (
             <>
               <LeadSkeleton horizontal />
               <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -762,34 +791,33 @@ function SectionView({
         </section>
 
         <aside data-zone="sources" className="space-y-4 lg:sticky lg:top-40 lg:self-start">
+          <PrayerTimes />
           {feed ? (
             <div className="rounded-[18px] border border-line bg-surface/80 p-5">
               <h2 className="mb-3 text-[12px] font-semibold uppercase tracking-[0.16em] text-muted">Sources</h2>
               <ul className="space-y-2.5 text-[14px]">
                 {feed.sources.map((s) => (
-                  <li key={s.id} className="flex items-center justify-between gap-2">
-                    <a href={s.homepage} target="_blank" rel="noopener noreferrer" className="flex min-w-0 items-center gap-2 text-ink hover:underline">
-                      <span
-                        className="neon-dot size-1.5"
-                        style={{ ["--accent" as string]: s.ok ? "var(--color-up)" : "var(--color-down)" } as CSSProperties}
-                        aria-hidden
-                      />
-                      <span className="truncate">{s.name}</span>
-                      <ExternalIcon className="size-3 shrink-0 text-faint" />
-                    </a>
-                    <span className={`shrink-0 text-[12.5px] ${s.ok ? "text-faint" : "text-down"}`}>{s.ok ? `${s.count}` : "not loading"}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-          {id === "x" ? (
-            <div className="rounded-[18px] border border-line bg-surface/80 p-5 text-[14px]">
-              <h2 className="mb-3 text-[12px] font-semibold uppercase tracking-[0.16em] text-muted">Topics searched</h2>
-              <ul className="space-y-2">
-                {(x?.topics ?? []).map((t) => (
-                  <li key={t.id} className="text-ink">
-                    {t.label}
+                  <li key={s.id}>
+                    <div className="flex items-center justify-between gap-2">
+                      <a href={s.homepage} target="_blank" rel="noopener noreferrer" className="flex min-w-0 items-center gap-2 text-ink hover:underline">
+                        <span
+                          className="neon-dot size-1.5"
+                          style={{ ["--accent" as string]: s.ok ? "var(--color-up)" : "var(--color-down)" } as CSSProperties}
+                          aria-hidden
+                        />
+                        <span className="truncate">{s.name}</span>
+                        <ExternalIcon className="size-3 shrink-0 text-faint" />
+                      </a>
+                      {s.ok || !s.hint ? (
+                        <span className={`shrink-0 text-[12.5px] ${s.ok ? "text-faint" : "text-down"}`}>{s.ok ? `${s.count}` : "not loading"}</span>
+                      ) : null}
+                    </div>
+                    {/* Something you can fix (like a missing key): say what, under the name, so the name keeps its room. */}
+                    {!s.ok && s.hint ? (
+                      <p className="mt-1 pl-3.5 text-[12px] leading-snug text-muted">
+                        <span className="text-down">Not loading.</span> {s.hint}
+                      </p>
+                    ) : null}
                   </li>
                 ))}
               </ul>
@@ -813,7 +841,7 @@ function SearchResults({ query, tab, results, ...row }: RowProps & { query: stri
       <h1 className="font-display text-[26px] font-semibold tracking-tight sm:text-[32px]">
         {results.length} {results.length === 1 ? "result" : "results"} for &ldquo;{query.trim()}&rdquo;
       </h1>
-      <p className="mb-6 mt-1 text-[14px] text-muted">{tab === "all" ? "Searching every section" : `Searching ${tabLabel(tab)}`}</p>
+      <p className="mb-6 mt-1 text-[14px] text-muted">{tab === "all" || tab === "athkar" ? "Searching every section" : `Searching ${tabLabel(tab)}`}</p>
       {results.length === 0 ? (
         <p className="rounded-[18px] border border-line bg-surface px-5 py-6 text-[14.5px] text-muted">
           No headlines match. Try a different word, or switch to the All tab to search everything.

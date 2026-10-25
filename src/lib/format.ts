@@ -47,3 +47,31 @@ export function clockTime(iso: string | null | undefined): string {
   if (!iso) return "";
   return new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 }
+
+/** "Today", "Tomorrow", "Yesterday" or "Sat 1 Nov", in the viewer's own timezone. */
+export function dayLabel(iso: string, now: number): string {
+  const d = new Date(iso);
+  if (sameDay(d, new Date(now))) return "Today";
+  if (sameDay(d, new Date(now + 86_400_000))) return "Tomorrow";
+  if (sameDay(d, new Date(now - 86_400_000))) return "Yesterday";
+  return d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+}
+
+/** "Kick-off in 2 h 14 min", "Kick-off in 35 min", "Kicking off now". */
+export function countdown(iso: string, now: number): string {
+  const mins = Math.round((Date.parse(iso) - now) / 60_000);
+  if (!Number.isFinite(mins)) return "";
+  if (mins <= 0) return "Kicking off now";
+  if (mins < 60) return `Kick-off in ${mins} min`;
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  if (h >= 48) return `Kick-off in ${Math.round(h / 24)} days`;
+  return `Kick-off in ${h} h${m ? ` ${m} min` : ""}`;
+}
+
+/** 1 -> "1st", 2 -> "2nd", 13 -> "13th". */
+export function ordinal(n: number): string {
+  const tens = n % 100;
+  if (tens >= 11 && tens <= 13) return `${n}th`;
+  return `${n}${["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
+}

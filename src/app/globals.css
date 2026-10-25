@@ -24,14 +24,17 @@
   --color-banking: #ffb21f;
   --color-world: #ff4fe1;
   --color-gaming: #a970ff;
-  --color-x: #4a90ff;
+  --color-tv: #4a90ff;
   --color-up: #39ff88;
   --color-down: #ff5c7a;
   --color-live: #ff3d6e;
+  --color-prayer: #ffd36b;
 
   --font-sans: ui-sans-serif, system-ui, -apple-system, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-display: var(--font-space-grotesk), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  /* Arabic text (Athkar): Amiri, served by the app itself; the Mac's and iPhone's own Arabic font while it loads. */
+  --font-arabic: var(--font-amiri), "Geeza Pro", "Noto Naskh Arabic", "Traditional Arabic", serif;
 
   --ease-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -494,6 +497,455 @@
     animation: swap 0.35s var(--ease-soft) backwards;
   }
 
+  /* ---------- the article inside the reader (components/ArticleBody.tsx) ---------- */
+  /* "In brief": the key points, in a box with a neon rule down its left side. */
+  .brief {
+    position: relative;
+    border-radius: 16px;
+    border: 1px solid var(--color-line);
+    background:
+      linear-gradient(90deg, color-mix(in srgb, var(--accent) 7%, transparent), transparent 55%),
+      var(--color-surface-2);
+    padding: 1rem 1.1rem 0.9rem 1.35rem;
+  }
+  .brief::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 14px;
+    bottom: 14px;
+    width: 2px;
+    border-radius: 2px;
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent);
+  }
+  .brief__title {
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  .brief__list {
+    margin-top: 0.65rem;
+    display: grid;
+    gap: 0.6rem;
+  }
+  .brief__list > li {
+    position: relative;
+    padding-left: 1.05rem;
+    font-size: 15.5px;
+    line-height: 1.55;
+    color: var(--color-ink);
+  }
+  .brief__list > li::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0.62em;
+    width: 0.38rem;
+    height: 0.38rem;
+    border-radius: 9999px;
+    background: var(--accent);
+    box-shadow: 0 0 6px var(--accent);
+  }
+  .brief__caption {
+    margin-top: 0.8rem;
+    font-size: 12px;
+    color: var(--color-faint);
+  }
+
+  /* The story text: easy-reading size and spacing. Long links or words wrap instead of widening the page. */
+  .story {
+    overflow-wrap: anywhere;
+    font-size: 17px;
+    line-height: 1.72;
+    color: color-mix(in srgb, var(--color-ink) 88%, transparent);
+  }
+  .story > * + * {
+    margin-top: 1.05em;
+  }
+  .story h3 {
+    margin-top: 1.5em;
+    font-family: var(--font-display);
+    font-size: 19px;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+    color: var(--color-ink);
+  }
+  .story blockquote {
+    border-left: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+    padding-left: 1rem;
+    color: var(--color-ink);
+  }
+  .story ul {
+    display: grid;
+    gap: 0.45em;
+    padding-left: 1.15rem;
+    list-style: disc;
+  }
+  .story li::marker {
+    color: var(--accent);
+  }
+  .story pre {
+    white-space: pre-wrap;
+    border-radius: 12px;
+    border: 1px solid var(--color-line);
+    background: var(--color-surface-2);
+    padding: 0.8rem 1rem;
+    font-family: var(--font-mono);
+    font-size: 13.5px;
+    line-height: 1.6;
+  }
+  .story [tabindex="-1"]:focus {
+    outline: none;
+  }
+  /* Before "Read the full story": the last lines fade out. */
+  .story--clipped {
+    mask-image: linear-gradient(180deg, #000 72%, transparent);
+  }
+
+  /* ---------- the match sheet (components/MatchSheet.tsx) ---------- */
+  /* Timeline: home team's moments on the left, away team's on the right, the minute in the middle. */
+  .timeline {
+    position: relative;
+    display: grid;
+    gap: 0.35rem;
+  }
+  .timeline::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 0.25rem;
+    bottom: 0.25rem;
+    width: 1px;
+    background: var(--color-line);
+  }
+  .timeline__row {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 3.4rem minmax(0, 1fr);
+    align-items: center;
+    min-height: 2.6rem;
+    font-size: 14px;
+  }
+  .timeline__minute {
+    justify-self: center;
+    border-radius: 9999px;
+    border: 1px solid var(--color-line-2);
+    background: var(--color-surface);
+    padding: 0.05rem 0.45rem;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-muted);
+  }
+  .timeline__event {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0 0.5rem;
+  }
+  .timeline__event--home {
+    flex-direction: row-reverse;
+    text-align: right;
+  }
+  .timeline__marker {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    padding: 0.45rem 0;
+  }
+  .timeline__marker > span {
+    border-radius: 9999px;
+    border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--color-line-2));
+    background: var(--color-surface-2);
+    padding: 0.15rem 0.8rem;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--color-muted);
+  }
+
+  /* Recent form: W green, D grey, L red. */
+  .form-chip {
+    display: inline-grid;
+    place-items: center;
+    width: 1.35rem;
+    height: 1.35rem;
+    border-radius: 0.4rem;
+    font-size: 11px;
+    font-weight: 700;
+    color: #05060b;
+  }
+  .form-chip--W {
+    background: var(--color-up);
+  }
+  .form-chip--D {
+    background: var(--color-faint);
+  }
+  .form-chip--L {
+    background: var(--color-down);
+  }
+
+  /* Lineups: one dark green pitch with both teams. The away team is in the top half (goalkeeper at the top),
+     the home team in the bottom half (goalkeeper at the bottom). Home players wear green, away players cyan. */
+  .pitch {
+    position: relative;
+    display: grid;
+    grid-template-rows: 1fr 1fr;
+    overflow: hidden;
+    border-radius: 18px;
+    border: 1px solid color-mix(in srgb, var(--color-football) 25%, var(--color-line));
+    background:
+      repeating-linear-gradient(180deg, rgb(255 255 255 / 0.018) 0 44px, transparent 44px 88px),
+      radial-gradient(120% 60% at 50% 50%, color-mix(in srgb, var(--color-football) 10%, transparent), transparent 70%),
+      #07140e;
+    padding: 0.6rem 0.35rem;
+  }
+  .pitch__lines {
+    position: absolute;
+    inset: 0.6rem;
+    border: 1px solid rgb(255 255 255 / 0.09);
+    border-radius: 10px;
+    pointer-events: none;
+  }
+  .pitch__lines::before {
+    /* centre circle */
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 5.5rem;
+    height: 5.5rem;
+    border: 1px solid rgb(255 255 255 / 0.09);
+    border-radius: 9999px;
+    transform: translate(-50%, -50%);
+  }
+  .pitch__lines::after {
+    /* halfway line */
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: 1px;
+    background: rgb(255 255 255 / 0.09);
+  }
+  .pitch__box {
+    /* penalty areas */
+    position: absolute;
+    left: 50%;
+    width: 44%;
+    height: 3.6rem;
+    border: 1px solid rgb(255 255 255 / 0.07);
+    transform: translateX(-50%);
+  }
+  .pitch__box--top {
+    top: -1px;
+    border-top: 0;
+  }
+  .pitch__box--bottom {
+    bottom: -1px;
+    border-bottom: 0;
+  }
+  .pitch__half {
+    position: relative;
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+  .pitch__half--away {
+    --kit: var(--color-ai);
+  }
+  .pitch__half--home {
+    --kit: var(--color-football);
+  }
+  .pitch__label {
+    position: relative;
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.45rem 0.75rem;
+    font-size: 12.5px;
+  }
+  .pitch__label::before {
+    /* a short neon tick in the team's kit colour */
+    content: "";
+    flex-shrink: 0;
+    width: 3px;
+    height: 0.9rem;
+    border-radius: 3px;
+    background: var(--kit);
+    box-shadow: 0 0 8px var(--kit);
+  }
+  .pitch__rows {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: space-around;
+    gap: 0.85rem;
+  }
+  /* A little room either side of the halfway line for the centre circle. */
+  .pitch__half--away .pitch__rows {
+    padding-bottom: 1.3rem;
+  }
+  .pitch__half--home .pitch__rows {
+    padding-top: 1.3rem;
+  }
+  .pitch__note {
+    margin: auto 1rem;
+    text-align: center;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--color-muted);
+  }
+  .pitch__row {
+    position: relative;
+    display: flex;
+    justify-content: space-around;
+    gap: 0.2rem;
+  }
+  .player {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 0;
+    max-width: 5.5rem;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.3rem;
+  }
+  .player__num {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 2.1rem;
+    height: 2.1rem;
+    border-radius: 9999px;
+    border: 1.5px solid color-mix(in srgb, var(--kit, var(--color-football)) 70%, white);
+    background: color-mix(in srgb, var(--kit, var(--color-football)) 16%, #07140e);
+    box-shadow: 0 0 12px -3px var(--kit, var(--color-football));
+    font-size: 12.5px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-ink);
+  }
+  .player__badges {
+    position: absolute;
+    top: -0.35rem;
+    right: -0.55rem;
+    display: flex;
+    gap: 1px;
+    border-radius: 9999px;
+    background: #07140e;
+    padding: 1px 2px;
+  }
+  .player__name {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--color-ink);
+  }
+  /* Phones: smaller chips and names so five players fit across a 375px screen. */
+  @media (max-width: 479px) {
+    .pitch__rows {
+      gap: 0.7rem;
+    }
+    .pitch__row {
+      gap: 0.1rem;
+    }
+    .player {
+      gap: 0.2rem;
+    }
+    .player__num {
+      width: 1.8rem;
+      height: 1.8rem;
+      font-size: 11.5px;
+    }
+    .player__name {
+      font-size: 10.5px;
+    }
+    .pitch__lines::before {
+      width: 4.25rem;
+      height: 4.25rem;
+    }
+  }
+
+  /* Stats: two bars growing out from the middle. */
+  .stat__labels {
+    display: grid;
+    grid-template-columns: 4rem minmax(0, 1fr) 4rem;
+    align-items: baseline;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-ink);
+  }
+  .stat__labels > :nth-child(2) {
+    text-align: center;
+    font-size: 13px;
+  }
+  .stat__labels > :last-child {
+    text-align: right;
+  }
+  .stat__bars {
+    margin-top: 0.4rem;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 3px;
+  }
+  .stat__track {
+    height: 6px;
+    overflow: hidden;
+    border-radius: 9999px;
+    background: var(--color-surface-3);
+  }
+  .stat__bar {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--color-line-2);
+    transform-origin: left center;
+    animation: bar-grow 0.7s var(--ease-soft) backwards;
+  }
+  .stat__track--home .stat__bar {
+    transform-origin: right center;
+  }
+  .stat__bar--lead {
+    background: var(--accent);
+    box-shadow: 0 0 10px -2px var(--accent);
+  }
+
+  /* Why a story can't be shown (video, subscribers only...). */
+  .article-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.9rem;
+    border-radius: 16px;
+    border: 1px solid var(--color-line-2);
+    background: var(--color-surface-2);
+    padding: 1rem 1.1rem;
+    font-size: 14.5px;
+    line-height: 1.55;
+    color: var(--color-muted);
+  }
+  .article-note__icon {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 2.4rem;
+    height: 2.4rem;
+    border-radius: 0.8rem;
+    border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+    color: var(--accent);
+  }
+
   /* Thin, quiet scrollbars for horizontal strips. */
   .scroll-thin {
     scrollbar-width: thin;
@@ -506,8 +958,332 @@
     display: none;
   }
 
+  /* The logo's heartbeat: a bright blip runs along the pulse line (a 30-long dash on a 100-long path,
+     swept from before the start to past the end, then a short rest), and the glow beats as it crosses
+     the big spike.
+     The one animation that isn't transform/opacity: stroke-dashoffset on a 24px icon costs next to nothing. */
+  .pulse-trace {
+    stroke-dasharray: 30 130;
+    stroke-dashoffset: 30;
+    animation: pulse-trace 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  }
   .logo-glow {
-    animation: breathe 3.2s ease-in-out infinite;
+    animation: logo-beat 2.4s ease-out infinite;
+  }
+
+  /* ---------- prayer times panel (components/PrayerTimes.tsx) ----------
+     Six small tiles; the next prayer glows in the panel's gold, past ones fade back. */
+  .prayer-slot {
+    border: 1px solid var(--color-line);
+    background: color-mix(in srgb, var(--color-surface-2) 60%, transparent);
+    transition:
+      border-color 0.3s,
+      background-color 0.3s,
+      opacity 0.3s;
+  }
+  .prayer-slot[data-sunrise] .prayer-slot__time {
+    color: var(--color-muted);
+  }
+  .prayer-slot[data-past] {
+    opacity: 0.55;
+  }
+  .prayer-slot[aria-current="time"] {
+    border-color: var(--color-line-2);
+  }
+  .prayer-slot[data-next] {
+    border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+    background: color-mix(in srgb, var(--accent) 9%, var(--color-surface));
+    box-shadow: 0 0 22px -8px color-mix(in srgb, var(--accent) 80%, transparent);
+  }
+  .prayer-slot[data-next] .prayer-slot__time {
+    color: var(--accent);
+  }
+
+  /* ---------- Athkar (components/Athkar.tsx) ----------
+     Arabic cards you tap to count. Big Amiri text with tall lines, so the marks above and below the letters
+     never touch the next line. A finished card dims and shows a check. Only transform and opacity move. */
+  .athkar-panel {
+    border-radius: 18px;
+    border: 1px solid var(--color-line);
+    background:
+      radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 60%),
+      color-mix(in srgb, var(--color-surface) 85%, transparent);
+    padding: 1rem 1.1rem;
+  }
+  @media (min-width: 640px) {
+    .athkar-panel {
+      padding: 1.25rem 1.4rem;
+    }
+  }
+  .athkar-switch {
+    padding-block: 0.45rem;
+  }
+  .athkar-tally {
+    font-family: var(--font-arabic);
+    font-size: 24px;
+    line-height: 1.2;
+    color: var(--color-ink);
+    white-space: nowrap;
+  }
+  .athkar-bar {
+    position: relative;
+    height: 6px;
+    overflow: hidden;
+    border-radius: 9999px;
+    background: var(--color-surface-3);
+  }
+  .athkar-bar__fill {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--accent);
+    box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 70%, transparent);
+    /* Fills from the right, the way the Arabic count reads. */
+    transform-origin: right center;
+    transition: transform 0.5s var(--ease-soft);
+  }
+  .athkar-source {
+    font-family: var(--font-arabic);
+    font-size: 17px;
+    line-height: 1.8;
+    color: var(--color-muted);
+  }
+  /* Morning / evening: a section header you tap (like the dua groups); all its athkar appear under it. */
+  .athkar-group {
+    border-radius: 18px;
+    border: 1px solid var(--color-line);
+    background:
+      radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 60%),
+      color-mix(in srgb, var(--color-surface) 85%, transparent);
+  }
+  .athkar-group[data-open] {
+    border-color: color-mix(in srgb, var(--accent) 38%, var(--color-line));
+  }
+  .athkar-group__head {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 0.9rem;
+    padding: 0.9rem 1rem;
+    border-radius: inherit;
+    text-align: start;
+  }
+  @media (min-width: 640px) {
+    .athkar-group__head {
+      padding: 1rem 1.3rem;
+    }
+  }
+  .athkar-group__tally {
+    font-size: 19px;
+    color: var(--color-muted);
+  }
+  .athkar-group__chevron {
+    transition: transform 0.3s var(--ease-soft);
+  }
+  .athkar-group[data-open] .athkar-group__chevron {
+    transform: rotate(180deg);
+  }
+  .athkar-group__body {
+    padding: 0 0.75rem 0.9rem;
+  }
+  @media (min-width: 640px) {
+    .athkar-group__body {
+      padding: 0 1.3rem 1.3rem;
+    }
+  }
+  .athkar-now {
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+    color: var(--accent);
+  }
+
+  /* One dhikr: a card you tap to count (the counter's ::before covers the card, see .stretched). */
+  .athkar-card {
+    position: relative;
+    isolation: isolate;
+    border-radius: 16px;
+    border: 1px solid var(--color-line);
+    background:
+      linear-gradient(180deg, rgb(255 255 255 / 0.03), rgb(255 255 255 / 0.006) 40%),
+      var(--color-surface);
+    padding: 0.9rem 1rem 1.1rem;
+    cursor: pointer;
+    -webkit-user-select: none;
+    user-select: none;
+    touch-action: manipulation; /* no double-tap zoom while counting */
+    transition:
+      transform 0.18s var(--ease-soft),
+      opacity 0.4s ease,
+      border-color 0.25s;
+  }
+  @media (min-width: 640px) {
+    .athkar-card {
+      padding: 1.1rem 1.4rem 1.3rem;
+    }
+  }
+  .athkar-card:active {
+    transform: scale(0.99);
+  }
+  @media (hover: hover) {
+    .athkar-card:hover {
+      border-color: color-mix(in srgb, var(--accent) 40%, var(--color-line));
+    }
+  }
+  .athkar-card:has(.stretched:focus-visible) {
+    outline: 2px solid color-mix(in srgb, var(--accent) 85%, white);
+    outline-offset: 3px;
+  }
+  .athkar-card[data-done] {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .athkar-card[data-done]:active {
+    transform: none;
+  }
+  .athkar-card__head {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    margin-bottom: 0.9rem;
+    padding-bottom: 0.8rem;
+    border-bottom: 1px solid var(--color-line);
+  }
+  .athkar-card__num {
+    display: inline-grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 9999px;
+    border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+    color: var(--accent);
+    font-family: var(--font-arabic);
+    font-size: 16px;
+    line-height: 1;
+  }
+  .athkar-card__name {
+    font-family: var(--font-arabic);
+    font-size: 18px;
+    line-height: 1.6;
+    color: var(--accent);
+  }
+
+  /* The text itself: calm size, tall lines so the marks above and below letters never touch, and space between pieces. */
+  .athkar-body > * + * {
+    margin-top: 0.85rem;
+  }
+  .athkar-text {
+    font-family: var(--font-arabic);
+    font-size: 21px;
+    line-height: 2.05;
+    color: var(--color-ink);
+    text-align: start;
+    overflow-wrap: break-word;
+  }
+  @media (min-width: 640px) {
+    .athkar-text {
+      font-size: 23px;
+    }
+  }
+  /* Quran passages: their own block with a gold line at the start side, one verse per line. */
+  .athkar-quran {
+    font-family: var(--font-arabic);
+    font-size: 22px;
+    line-height: 2.05;
+    color: var(--color-ink);
+    padding-inline-start: 0.9rem;
+    border-inline-start: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+    overflow-wrap: break-word;
+  }
+  @media (min-width: 640px) {
+    .athkar-quran {
+      font-size: 24px;
+    }
+  }
+  .athkar-verse {
+    display: block;
+  }
+  .athkar-q {
+    color: var(--accent);
+  }
+  .athkar-paren {
+    color: var(--color-muted);
+    font-size: 0.85em;
+  }
+  /* The book's instruction ("ثلاثَ مرَّاتٍ إذا أصبحَ"), small and quiet under the text. */
+  .athkar-note {
+    font-family: var(--font-arabic);
+    font-size: 16px;
+    line-height: 1.9;
+    color: var(--color-muted);
+  }
+  .athkar-times {
+    flex-shrink: 0;
+    white-space: nowrap;
+    font-family: var(--font-arabic);
+    font-size: 15px;
+    font-weight: 400;
+    letter-spacing: 0;
+    padding: 0.2rem 0.7rem;
+    line-height: 1.5;
+  }
+  /* The counter: shows how many are left (٣, ٢, ١), then a check. Its ::before covers the whole card
+     (see .stretched), so a tap anywhere on the card counts. */
+  .athkar-count {
+    display: inline-grid;
+    place-items: center;
+    flex-shrink: 0;
+    min-width: 3rem;
+    height: 3rem;
+    padding-inline: 0.6rem;
+    border-radius: 9999px;
+    border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+    background: color-mix(in srgb, var(--accent) 8%, var(--color-surface));
+    color: var(--accent);
+    font-family: var(--font-arabic);
+    font-size: 24px;
+    line-height: 1;
+    box-shadow: 0 0 20px -8px color-mix(in srgb, var(--accent) 80%, transparent);
+  }
+  .athkar-card[data-done] .athkar-count {
+    background: color-mix(in srgb, var(--accent) 18%, var(--color-surface));
+    box-shadow: none;
+  }
+
+  /* Duas: one group per chapter of the book, opened and closed with the browser's own <details>. */
+  .dua-group {
+    border-radius: 18px;
+    border: 1px solid var(--color-line);
+    background: var(--color-surface);
+  }
+  .dua-group[open] {
+    border-color: color-mix(in srgb, var(--accent) 35%, var(--color-line));
+  }
+  .dua-group__title {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    padding: 0.85rem 1rem;
+    cursor: pointer;
+    list-style: none;
+    border-radius: inherit;
+  }
+  .dua-group__title::-webkit-details-marker {
+    display: none;
+  }
+  @media (min-width: 640px) {
+    .dua-group__title {
+      padding: 0.95rem 1.25rem;
+    }
+  }
+  .dua-group__chevron {
+    transition: transform 0.3s var(--ease-soft);
+  }
+  .dua-group[open] .dua-group__chevron {
+    transform: rotate(180deg);
+  }
+  .dua-item {
+    border-top: 1px solid var(--color-line);
+    padding-top: 0.9rem;
   }
 
   /* ---------- world news map (components/NewsMap.tsx) ----------
@@ -706,6 +1482,149 @@
     border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
   }
 
+  /* ---------- league tables (components/Leagues.tsx) ----------
+     A thin glowing mark beside the position shows the zone (colour set per row in --zone). */
+  .league-table {
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+  .league-table thead th {
+    border-bottom: 1px solid var(--color-line-2);
+  }
+  .league-row > * {
+    border-bottom: 1px solid var(--color-line);
+  }
+  .league-row:last-child > * {
+    border-bottom: 0;
+  }
+  .league-row__pos {
+    position: relative;
+  }
+  .league-row[data-zone-mark] .league-row__pos::before,
+  .league-key {
+    background: var(--zone);
+    box-shadow: 0 0 7px -1px var(--zone);
+    border-radius: 3px;
+  }
+  .league-row[data-zone-mark] .league-row__pos::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0.5rem;
+    bottom: 0.5rem;
+    width: 3px;
+    opacity: 0.85;
+  }
+  .league-key {
+    display: inline-block;
+    width: 3px;
+    height: 0.85rem;
+  }
+
+  /* ---------- Live TV (components/LiveTV.tsx) ----------
+     A 16:9 screen. Before you press play it's a neon poster (no YouTube player is loaded). */
+  .tv-card {
+    position: relative;
+    border-radius: 22px;
+    border: 1px solid var(--color-line);
+    background:
+      radial-gradient(110% 80% at 70% 0%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 60%),
+      linear-gradient(180deg, rgb(255 255 255 / 0.03), rgb(255 255 255 / 0.006) 45%),
+      var(--color-surface);
+  }
+  .tv-screen {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    border-radius: 14px;
+    border: 1px solid var(--color-line);
+    background: #000;
+  }
+  /* "Tap to unmute", floating over the top-left of the playing video. */
+  .tv-unmute {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    height: 40px;
+    padding: 0 14px 0 12px;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
+    background: rgb(5 6 11 / 0.78);
+    backdrop-filter: blur(8px);
+    color: var(--color-ink);
+    font-size: 13.5px;
+    font-weight: 600;
+    box-shadow: 0 0 22px -6px color-mix(in srgb, var(--accent) 80%, transparent);
+    transition: transform 0.2s var(--ease-soft);
+  }
+  .tv-unmute:hover {
+    transform: scale(1.04);
+  }
+  .tv-poster {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    color: var(--color-ink);
+    background:
+      radial-gradient(70% 90% at 50% 115%, color-mix(in srgb, var(--accent) 32%, transparent), transparent 70%),
+      radial-gradient(55% 70% at 12% -5%, color-mix(in srgb, var(--color-world) 14%, transparent), transparent 70%),
+      linear-gradient(160deg, #0d1222, #05060b);
+  }
+  .tv-poster:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--accent) 85%, white);
+    outline-offset: -4px;
+    border-radius: 14px;
+  }
+  .tv-poster__grid {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgb(255 255 255 / 0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(255 255 255 / 0.05) 1px, transparent 1px);
+    background-size: 28px 28px;
+    mask-image: radial-gradient(ellipse 80% 70% at 50% 100%, #000 10%, transparent 75%);
+  }
+  .tv-poster__name {
+    font-family: var(--font-display);
+    font-size: clamp(24px, 5vw, 40px);
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    color: #fff;
+    text-shadow: 0 0 22px color-mix(in srgb, var(--accent) 60%, transparent);
+  }
+  .tv-play {
+    display: grid;
+    place-items: center;
+    width: 3.75rem;
+    height: 3.75rem;
+    border-radius: 9999px;
+    background: var(--accent);
+    color: #05060b;
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--accent) 60%, white),
+      0 0 36px -2px color-mix(in srgb, var(--accent) 85%, transparent);
+    transition: transform 0.3s var(--ease-soft);
+  }
+  .tv-poster:hover .tv-play,
+  .tv-poster:focus-visible .tv-play {
+    transform: scale(1.08);
+  }
+  @media (min-width: 640px) {
+    .tv-play {
+      width: 5rem;
+      height: 5rem;
+    }
+  }
+
   /* Small segmented switch (6h / 24h / 3 days). */
   .seg {
     display: inline-flex;
@@ -825,12 +1744,27 @@
     transform: translate3d(0, 4px, 0);
   }
 }
-@keyframes breathe {
-  0%,
-  100% {
-    opacity: 0.55;
+@keyframes pulse-trace {
+  0% {
+    stroke-dashoffset: 30;
   }
-  50% {
+  70%,
+  100% {
+    stroke-dashoffset: -130;
+  }
+}
+@keyframes bar-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes logo-beat {
+  0%,
+  45%,
+  100% {
+    opacity: 0.4;
+  }
+  24% {
     opacity: 1;
   }
 }
@@ -860,8 +1794,14 @@
   .reader-panel,
   .reader-swap,
   .map-marker,
-  .map-tip {
+  .map-tip,
+  .stat__bar {
     animation: none !important;
+  }
+  /* The logo shows its whole line, bright and still. */
+  .pulse-trace {
+    animation: none !important;
+    stroke-dasharray: none;
   }
   /* New places keep a still ring instead of a rippling one. */
   .map-marker__pulse {
@@ -888,7 +1828,10 @@
   }
   .card:hover,
   .card:hover .card__img,
-  .cta:active {
+  .athkar-card:active,
+  .cta:active,
+  .tv-poster:hover .tv-play,
+  .tv-poster:focus-visible .tv-play {
     transform: none !important;
   }
 }

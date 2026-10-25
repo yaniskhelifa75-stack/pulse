@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Space_Grotesk } from "next/font/google";
+import { Amiri, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 
 // Headline font. Next.js downloads it once and serves it from the app itself (no tracking, no extra requests).
@@ -10,9 +10,20 @@ const display = Space_Grotesk({
   display: "swap",
 });
 
+// Arabic font for the Athkar tab: Amiri, a classic book-style Naskh that places every vowel mark cleanly.
+// Also served by the app itself. Not preloaded, so other pages don't download it: the browser fetches it
+// the first time Arabic text is on screen (it then stays in the browser's cache).
+const arabic = Amiri({
+  subsets: ["arabic", "latin"],
+  weight: ["400", "700"],
+  variable: "--font-amiri",
+  display: "swap",
+  preload: false,
+});
+
 export const metadata: Metadata = {
   title: "Pulse",
-  description: "Your daily feeds in one place: football, AI, banking & markets, world news, gaming and X.",
+  description: "Your daily feeds in one place: football, AI, banking & markets, world news, gaming, prayer times and Athkar.",
 };
 
 export const viewport: Viewport = {
@@ -23,7 +34,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={display.variable}>
+    <html lang="en" className={`${display.variable} ${arabic.variable}`}>
       <body className="min-h-dvh bg-bg text-ink">{children}</body>
     </html>
   );

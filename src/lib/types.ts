@@ -1,6 +1,6 @@
 // Shared data shapes used by both the server (API routes) and the dashboard page.
 
-export type SectionId = "football" | "ai" | "banking" | "world" | "gaming" | "x";
+export type SectionId = "football" | "ai" | "banking" | "world" | "gaming";
 
 export interface NewsItem {
   id: string;
@@ -21,6 +21,8 @@ export interface SourceStatus {
   ok: boolean;
   count: number;
   error?: string;
+  /** What to do about it, in plain words, when it's something you can fix (like a missing key). */
+  hint?: string;
 }
 
 export interface SectionFeed {
@@ -34,7 +36,46 @@ export interface NewsResponse {
   sections: SectionFeed[];
 }
 
+// ---------- reading an article inside Pulse ----------
+
+/** One piece of an article's text, kept as plain text (never HTML). */
+export interface ArticleBlock {
+  /** p = paragraph, h = subheading, quote = quoted passage, li = list item, pre = preformatted text */
+  kind: "p" | "h" | "quote" | "li" | "pre";
+  text: string;
+}
+
+/** Why Pulse can't show an article's text, in which case the reader shows the feed's summary and a friendly note. */
+export type UnavailableReason =
+  | "video" // a video or audio page
+  | "paywall" // for subscribers only
+  | "blocked" // the site doesn't let apps read it
+  | "live" // a live page that keeps changing
+  | "discussion" // a discussion thread (Hacker News)
+  | "unsupported" // not a web article (a social media post, a PDF...)
+  | "needskey" // read through an API that needs a key Pulse doesn't have yet (The Guardian)
+  | "notext" // the page has no article text
+  | "failed"; // couldn't load it just now (try again)
+
+export type ArticleResponse =
+  | {
+      status: "ok";
+      url: string;
+      /** 3-5 of the article's own sentences, picked automatically, in the order they appear. Can be empty for short pieces. */
+      keyPoints: string[];
+      blocks: ArticleBlock[];
+      words: number;
+      minutes: number;
+    }
+  | { status: "unavailable"; url: string; reason: UnavailableReason; description?: string };
+
+// ---------- football ----------
+
+export type MatchState = "pre" | "in" | "post";
+
 export interface MatchTeam {
+  /** ESPN's team number (used to spot the world's top clubs). */
+  id?: string;
   name: string;
   short: string;
   logo?: string;
@@ -42,25 +83,185 @@ export interface MatchTeam {
   winner?: boolean;
 }
 
+/** A goal or red card shown under a finished or live match card. */
+export interface MatchIncident {
+  side: "home" | "away";
+  kind: "goal" | "own-goal" | "penalty" | "red";
+  minute: string;
+  player: string;
+}
+
 export interface Match {
   id: string;
   competition: string;
   competitionId: string;
   date: string;
-  /** "pre" = not started, "in" = live, "post" = finished */
-  state: "pre" | "in" | "post";
+  /** "pre" = not started, "in" = live, "post" = finished (or called off) */
+  state: MatchState;
+  /** Short status in plain words: "FT", "HT", "Postponed"... (never ESPN's US-time text). */
   detail: string;
   clock?: string;
   home: MatchTeam;
   away: MatchTeam;
   link?: string;
   venue?: string;
+  /** Called off: postponed, cancelled, abandoned or suspended. */
+  calledOff?: boolean;
+  incidents?: MatchIncident[];
+  /** How many of the world's top clubs are playing: 2, 1 or 0 (see TOP_CLUBS in sources.ts). */
+  big?: 0 | 1 | 2;
+}
+
+/** One line on the match timeline. */
+export interface MatchEvent {
+  kind: "goal" | "own-goal" | "penalty" | "missed-penalty" | "yellow" | "red" | "second-yellow" | "sub" | "ht" | "ft" | "et";
+  minute: string;
+  side: "home" | "away" | null;
+  player?: string;
+  assist?: string;
+  /** For substitutions: who came on and who went off. */
+  playerIn?: string;
+  playerOut?: string;
+  /** Score straight after a goal, e.g. "0-2". */
+  score?: string;
+}
+
+export interface MatchStat {
+  label: string;
+  home: number;
+  away: number;
+  /** How to show the numbers, e.g. "68.5%" or "15". */
+  homeText: string;
+  awayText: string;
+}
+
+export interface LineupPlayer {
+  name: string;
+  /** Surname, for the small chips on the pitch. */
+  short: string;
+  number?: string;
+  position?: string;
+  /** Which line they play in, for the plain lists when the formation can't be drawn. */
+  line?: "GK" | "DEF" | "MID" | "FWD";
+  goals: number;
+  ownGoals: number;
+  yellow: boolean;
+  red: boolean;
+  /** Minute they came on / went off, e.g. "65'". */
+  subIn?: string;
+  subOut?: string;
+}
+
+export interface Lineup {
+  formation?: string;
+  /** Starters by line from the goalkeeper forwards, each row left to right. Missing when the shape can't be worked out. */
+  rows?: LineupPlayer[][];
+  starters: LineupPlayer[];
+  bench: LineupPlayer[];
+}
+
+export interface FormGame {
+  result: "W" | "D" | "L";
+  opponent: string;
+  homeAway: "home" | "away";
+  score: string;
+  date: string;
+  competition?: string;
+}
+
+export interface MatchDetailTeam extends MatchTeam {
+  id: string;
+  fullName: string;
+  /** League position and points, when the competition has a table. */
+  rank?: number;
+  points?: number;
+  played?: number;
+  form: FormGame[];
+}
+
+export interface MatchDetail {
+  id: string;
+  competition: string;
+  competitionId: string;
+  date: string;
+  state: MatchState;
+  /** "FT", "HT", "AET", "Postponed"... Empty before kick-off (the page shows a countdown instead). */
+  statusText: string;
+  clock?: string;
+  calledOff?: boolean;
+  home: MatchDetailTeam;
+  away: MatchDetailTeam;
+  venue?: string;
+  city?: string;
+  attendance?: number;
+  events: MatchEvent[];
+  stats: MatchStat[];
+  lineups: { home?: Lineup; away?: Lineup };
+  headToHead: { summary?: string; games: { date: string; home: string; away: string; homeScore: string; awayScore: string; competition?: string }[] };
+  recap?: { headline: string; keyPoints: string[]; blocks: ArticleBlock[] };
+  link?: string;
+  fetchedAt: string;
 }
 
 export interface ScoresResponse {
   fetchedAt: string;
   source: string;
   matches: Match[];
+  errors: string[];
+}
+
+// ---------- league tables and leaders ----------
+
+/**
+ * A coloured mark beside a team's position, from ESPN's own notes:
+ * ucl = Champions League places, releg = relegation zone; in the Champions League itself,
+ * last16 = straight into the round of 16, playoff = knockout play-offs, out = knocked out.
+ */
+export type TableZone = "ucl" | "releg" | "last16" | "playoff" | "out";
+
+export interface TableRow {
+  rank: number;
+  teamId: string;
+  team: string;
+  logo?: string;
+  played: number;
+  won: number;
+  drawn: number;
+  lost: number;
+  /** Goal difference. */
+  gd: number;
+  points: number;
+  zone?: TableZone;
+  /** ESPN's words for the zone, e.g. "Champions League" or "Relegation playoff". */
+  note?: string;
+}
+
+export interface LeaderRow {
+  /** Shared when tied: 1, 2, 2, 4... */
+  rank: number;
+  name: string;
+  team: string;
+  teamId?: string;
+  logo?: string;
+  value: number;
+}
+
+export type LeaderKind = "goals" | "assists" | "shotsOnTarget";
+
+export interface LeagueResponse {
+  comp: string;
+  name: string;
+  /** "2026-27" */
+  season?: string;
+  fetchedAt: string;
+  /** Empty if the table couldn't be loaded (see errors). */
+  table: TableRow[];
+  /** For the Champions League: "League phase". */
+  tableTitle?: string;
+  /** Which zones appear in this table, in order, with ESPN's words for them (for the key under the table). */
+  zones: { zone: TableZone; label: string }[];
+  leaders: Record<LeaderKind, LeaderRow[]>;
+  link: string;
   errors: string[];
 }
 
@@ -85,20 +286,29 @@ export interface MarketsResponse {
   error?: string;
 }
 
-export interface XPost {
-  id: string;
-  text: string;
-  author: string;
-  handle: string;
-  createdAt: string;
-  link: string;
-  topic: string;
+export type PrayerKey = "fajr" | "sunrise" | "dhuhr" | "asr" | "maghrib" | "isha";
+
+export interface PrayerTime {
+  key: PrayerKey;
+  name: string;
+  /** London clock time, "HH:MM". */
+  time: string;
+  /** The exact moment, as an ISO date, so the page can count down to it. */
+  at: string;
 }
 
-export interface XResponse {
+export interface PrayerResponse {
   fetchedAt: string;
-  configured: boolean;
-  topics: { id: string; label: string; query: string }[];
-  posts: XPost[];
-  error?: string;
+  /** The London date these times are for, "YYYY-MM-DD". */
+  date: string;
+  source: "london-unified" | "calculated";
+  sourceLabel: string;
+  /** Islamic date, e.g. "14 Jumādá al-ūlá 1448 AH". */
+  hijri?: string;
+  /** Fajr, Sunrise, Dhuhr, Asr, Maghrib and Isha, in that order. */
+  times: PrayerTime[];
+  /** Tomorrow's Fajr, so the countdown keeps going after Isha. */
+  tomorrowFajr?: PrayerTime;
+  /** Set when the London Unified timetable couldn't be reached and calculated times are shown instead. */
+  warning?: string;
 }

@@ -4,17 +4,28 @@
 // and restarts, but they don't sync between your Mac and your phone.
 
 import { useCallback, useEffect, useState } from "react";
+import { SECTION_ORDER } from "./sections";
 import type { NewsItem } from "./types";
 
 const KEY = "pulse.saved.v1";
 
 export type SavedItem = NewsItem & { savedAt: string };
 
+/**
+ * Only bookmarks Pulse can still show: a headline, a link and a section that still exists.
+ * Bookmarks from the old "Live from X" tab (section "x") are left out quietly instead of breaking the Saved tab.
+ */
+function usable(it: unknown): it is SavedItem {
+  if (!it || typeof it !== "object") return false;
+  const s = it as Partial<SavedItem>;
+  return typeof s.id === "string" && typeof s.title === "string" && typeof s.link === "string" && SECTION_ORDER.includes(s.section as SavedItem["section"]);
+}
+
 function read(): SavedItem[] {
   try {
     const raw = window.localStorage.getItem(KEY);
     const parsed = raw ? (JSON.parse(raw) as unknown) : [];
-    return Array.isArray(parsed) ? (parsed as SavedItem[]) : [];
+    return Array.isArray(parsed) ? parsed.filter(usable) : [];
   } catch {
     return [];
   }

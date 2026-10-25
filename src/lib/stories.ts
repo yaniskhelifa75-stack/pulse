@@ -87,7 +87,6 @@ export function hashString(s: string): number {
 
 /** Where the "Read on ..." button goes, in words. */
 export function readOnLabel(item: NewsItem): string {
-  if (item.section === "x") return "X";
   try {
     const host = new URL(item.link).hostname.replace(/^www\./, "");
     // Hacker News items link straight to the article, which lives on another site.
@@ -96,4 +95,19 @@ export function readOnLabel(item: NewsItem): string {
     // keep the source name
   }
   return item.source;
+}
+
+/** The publisher behind a feed, for sentences like "For FT subscribers" ("FT M&A" -> "FT", "CNBC Earnings" -> "CNBC"). */
+const PUBLISHERS: Record<string, string> = {
+  "FT M&A": "FT",
+  "NYT DealBook": "New York Times",
+  "CNBC Finance": "CNBC",
+  "CNBC Investing": "CNBC",
+  "CNBC Earnings": "CNBC",
+  "BBC World": "BBC",
+  "BBC Sport": "BBC Sport",
+};
+
+export function publisherName(item: NewsItem): string {
+  return PUBLISHERS[item.source] ?? readOnLabel(item);
 }

@@ -4,6 +4,7 @@
 // can show it instead of the neon letter tile. Each article is looked up once per page visit.
 
 import { useEffect, useState } from "react";
+import { isApiOnly } from "./linkKinds";
 import type { NewsItem } from "./types";
 
 const known = new Map<string, string | null>();
@@ -29,7 +30,8 @@ function lookup(link: string): Promise<string | null> {
 
 /** The article's photo when the feed didn't give one; undefined while looking or if there is none. */
 export function useArticleImage(item: NewsItem): string | undefined {
-  const wanted = !item.image && item.section !== "x";
+  // The Guardian's pages are never downloaded (its API gives the picture), so there's nothing to look up.
+  const wanted = !item.image && !isApiOnly(item.link);
   const [found, setFound] = useState<{ link: string; image: string | null } | null>(null);
 
   useEffect(() => {

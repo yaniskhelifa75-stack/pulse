@@ -1,5 +1,111 @@
 # Changelog
 
+## 2026-10-25: Athkar, The Guardian instead of Reuters, Live from X removed
+
+- **New Athkar tab** (in the old X tab's place, in the prayer times' gold), all in Arabic, from **Hisn al-Muslim**
+  (حصن المسلم) by Sa'id ibn Ali ibn Wahf al-Qahtani, with the attribution and a link to hisnmuslim.com on the page.
+  - **أذكار الصباح** (23) from Fajr until Asr and **أذكار المساء** (20) from Asr until the next Fajr, picked by itself
+    from London's prayer times (before / after 15:00 London time if they haven't loaded). A Morning / Evening switch
+    changes it by hand until the next Fajr or Asr.
+  - **Two sections you open, like the duas:** أذكار الصباح and أذكار المساء are closed headers (with progress like
+    ١ / ٢٣ and an arrow); tap one and all its athkar appear as cards. The one for right now is marked **Now**, and the
+    overview card's Start / Continue button opens it directly. Each section keeps its own progress.
+  - Each dhikr is a card with its number, its well-known name where it has one (آية الكرسي, سورة الإخلاص والمعوذتان,
+    سيد الاستغفار) and its count (مرة واحدة, ٣ مرات, ١٠٠ مرة...). Tap the card each time you say it: it counts down
+    ٣, ٢, ١, then shows a check and dims. A bar and **Reset** per section. Kept in this browser for each list and day;
+    an evening that runs past midnight carries on until Fajr. Every control is a button with a spoken label.
+  - **Laid out for reading** (display only, no word changed, checked on all items): the book's (( )) marks are left
+    out, Quran passages get their own block with a gold line and one verse per line, Bismillah on its own line, and
+    the book's instruction ("ثلاثَ مرَّاتٍ إذا أصبحَ", "بَعْدَ كُلِّ صَلاَةٍ") on a small line underneath. Duas use the same layout.
+  - **Duas / أدعية**: 11 chapters of the book for everyday moments (waking up, leaving and entering home, after
+    prayer, riding, travel, worry and grief, distress, debt, istikhara, sleep), each opening with a tap.
+  - The text was taken once from hisnmuslim.com's public data by `scripts/build-athkar.mjs` and is stored in
+    `src/data/athkar.json`; Pulse never contacts the site while running. The book's Arabic is unchanged apart from
+    the morning / evening split its own notes describe (the script checks this and the Quranic passages). Item
+    "حَسْبِيَ اللَّهُ..." counts 7, as its text says (the site's number says 1).
+  - A small **Athkar card** at the bottom of the overview shows morning or evening, the progress, and a button to open it.
+  - New font: Amiri (Arabic), served by the app itself and only downloaded when Arabic is on screen.
+- **The Guardian replaces Reuters** in World & Politics. Reuters doesn't let apps read its articles, so Pulse no
+  longer uses it (old Reuters bookmarks still open with a note). The Guardian comes through its official API with the
+  free `GUARDIAN_API_KEY` (in `.env` and Vercel), which allows showing its articles: full stories in the reader, with
+  "Open the original" as before. Pulse never downloads theguardian.com pages, only the API. The list is fetched at
+  most every 10 minutes and articles are kept for 6 hours, well inside the key's 500 calls a day; a "too many calls"
+  answer is logged. Without a key, the Sources box says "Not loading" and what to add.
+- **Live from X removed**: the tab, the overview block, its data route and its `X_BEARER_TOKEN` setting. Old bookmarks
+  from it are quietly left out of Saved.
+
+## 2026-10-25: Top 5 leagues, big matches first, league tables, both lineups, Live TV
+
+- **Serie A, Bundesliga and Ligue 1** join the Premier League, LaLiga and Champions League everywhere: scores,
+  fixtures, live updates, the competition filter and match pages.
+- **The biggest matches come first.** Live matches first; then matches between two of the world's top clubs, then
+  matches with one, then the rest; then by competition (PL, LaLiga, Serie A, Bundesliga, Ligue 1, UCL); then by time.
+  Top clubs are a list of 17 (Real Madrid, Barcelona, Atlético, Man City, Liverpool, Arsenal, Chelsea, Man United,
+  Spurs, Bayern, Dortmund, Leverkusen, PSG, Inter, Milan, Juventus, Napoli) plus whoever is in the top 4 of each of the
+  five leagues right now. The list is in `src/lib/sources.ts` and matches clubs by ESPN's team number.
+- **Football tab:** a new **Big matches** group after Live now (top-club matches in the next 7 days and results from the
+  last 3 days), then Upcoming and Recent results by day as before, with the biggest matches first within each day.
+  The overview's scores strip shows live matches, then the big matches, then the rest.
+- **League tables and leaders** in a new **Leagues** section on the Football tab: a chip for each competition, the
+  table (position, crest, team, played, won, drawn, lost, goal difference, points; won/drawn/lost hidden on phones)
+  with Champions League places and the relegation zone marked, 10 rows then "Show full table", and the top 5 for
+  **goals**, **assists** and **shots on target**. The Champions League shows its 36-team league phase. All from ESPN's
+  free data; tables are kept for 30 minutes and leaders for 6 hours. New data route: `/api/league` (password-protected
+  like the others).
+- **Both lineups at once:** the match page's Lineups tab now draws one full pitch with the away team at the top and the
+  home team at the bottom (formations labelled), then both benches side by side (stacked on a phone). If a team's
+  shape can't be drawn, it's listed by goalkeeper, defenders, midfielders and forwards instead.
+- **Live TV** on the overview, right under the world map: BBC News, Sky News, Al Jazeera English, DW News, France 24,
+  NBC News NOW, Bloomberg TV, Yahoo Finance and talkSPORT (24/7 football), grouped News / Finance / Football. It uses
+  YouTube's own embedded player, plays inside the page on iPhone, and remembers the last channel.
+  - It **starts by itself, muted, when you scroll to it** (browsers only allow sound after a tap), with a big
+    "Tap to unmute" button; after that, other channels play with sound. It pauses when you scroll away and lets go of
+    the stream after 2 minutes out of view. It doesn't start by itself under Reduce motion, with data saver on, or
+    after you press Stop.
+  - BBC News, Sky News, Bloomberg TV and talkSPORT don't play through YouTube's "this channel's live stream" link, so
+    they have a fixed link to their 24/7 stream. With the free `YOUTUBE_API_KEY`, Pulse finds each channel's current
+    live stream itself (remembered for 3 hours, well inside the free daily allowance) and shows "isn't live right now"
+    instead of YouTube's error for a channel that's off air.
+  - ESPN FC was dropped: it's only live during some shows. Checked: Sky Sports, TNT Sports, DAZN, CBS Golazo and
+    The Overlap don't stream around the clock either; talkSPORT does.
+
+## 2026-10-25: Read stories inside Pulse, match pages, a beating logo
+
+- **The Pulse logo beats** like a heart monitor: a bright blip runs along the pulse line every 2.4 seconds and the glow
+  beats with it (header and sign-in page). Under Reduce motion the line stays still.
+- **Stories open inside Pulse.** Tapping a story now shows the article itself instead of only the feed's one-line teaser:
+  - an **In brief** box with the article's 3 to 5 most important sentences, in order, picked automatically (no AI, no key:
+    a word-counting method that favours sentences sharing words with the headline and the rest of the story);
+  - the reading time, then the story as plain text: the first paragraphs, then **Read the full story**;
+  - the big "Read on ..." button became a small "Open the original" link at the bottom, and Save moved to the top bar.
+  - The next and previous stories load in the background, so `j` / `k` feel instant.
+  - Paywalls are respected: FT, NYT, The Verge and CNBC's members' area are never downloaded (feed summary plus a note).
+    Videos, live pages, Reuters (Google News links) and Hacker News threads get a short note too. "Couldn't load" has
+    a Try again button.
+  - Where the text comes from: IGN and PC Gamer feeds already include it; ESPN via its free API; other sites from the page
+    itself (its structured data, a known story box, or Mozilla's Readability). Readable articles are remembered for 6 hours.
+  - Safety: the server only downloads public web pages (checked again on every redirect, and local or private-network
+    addresses are refused), and article text is shown as plain text, never as the site's own HTML.
+- **Football tab:** clear **Live now / Upcoming (next 14 days) / Recent results (last 7 days)** lists, grouped by day
+  (Today, Tomorrow, Sat 1 Nov...), 8 per list then "Show all". Results show the scorers and red cards. Postponed or
+  abandoned matches are labelled. Crests use ESPN's dark-background versions, so navy crests (Spurs) are visible.
+- **Match pages:** tap any match (Football tab or the overview strip) for a page inside Pulse with the score or a
+  kick-off countdown, the ground, and three tabs: **Summary** (timeline of goals with assists, own goals, penalties,
+  cards and substitutions, plus ESPN's match report with key points; before kick-off: form, league positions and past
+  meetings), **Lineups** (formation on a pitch, then the bench with sub minutes) and **Stats** (bars from the centre).
+  It updates every 30 seconds during a match and every 2 minutes just before kick-off (when lineups come out), pauses
+  in the background and stops when closed. Cmd-click or long-press still opens ESPN.
+- **Prayer times for London**, beside the date on the overview and at the top of each section's side panel: Fajr,
+  Sunrise, Dhuhr, Asr (Standard), Maghrib and Isha, the next prayer highlighted with a countdown that moves on by
+  itself (to tomorrow's Fajr after Isha), and the Islamic date. Times come from the London Unified Prayer Timetable
+  (East London Mosque) when `LONDON_PRAYER_TIMES_KEY` is set, otherwise from free calculated times (Aladhan,
+  Moonsighting Committee method), which also stand in if the timetable is down. All in London time, GMT or BST.
+- Fewer requests to ESPN: scores are fetched a month at a time (6 requests instead of 30), with a quick 45-second
+  refresh only for competitions with a match live or about to start. Scores also refresh every minute around kick-off.
+- New packages: `@mozilla/readability` (Firefox's reader view, 150 KB) and `linkedom` (a small HTML reader for the
+  server, about 5 MB installed with its helpers). Both run only on the server.
+- Both new data routes (`/api/article`, `/api/match`) are behind the password lock like the others.
+
 ## 2026-10-24: Ready to go online
 
 - Password lock for the online copy: set `PULSE_PASSWORD` on Vercel and every browser has to enter it once

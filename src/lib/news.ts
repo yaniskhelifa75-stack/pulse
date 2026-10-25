@@ -3,19 +3,27 @@
 
 import Parser from "rss-parser";
 import { cached } from "./cache";
+import { rememberFeedBody } from "./feedBodies";
+import { GuardianKeyError, guardianList } from "./guardian";
 import { errorMessage, fetchJson, fetchText } from "./http";
 import { SECTIONS, type SectionDef, type SourceDef } from "./sources";
+import { decodeEntities } from "./text";
 import type { NewsItem, NewsResponse, SectionFeed, SourceStatus } from "./types";
 
 const PER_SOURCE = 15;
 const PER_SECTION = 45;
 const FEED_TTL = 4 * 60 * 1000; // keep each feed for 4 minutes (the page refreshes every 5)
+// The Guardian's list: 10 minutes, so a whole day stays well inside its 500 free calls. Its cache name doesn't start
+// with "news:", so the Refresh button (which clears "news:...") doesn't spend extra calls on it.
+const GUARDIAN_TTL = 10 * 60 * 1000;
 
 type RssItem = Parser.Item & {
   "media:content"?: { $?: { url?: string; medium?: string; type?: string } } | { $?: { url?: string } }[];
   "media:thumbnail"?: { $?: { url?: string } } | { $?: { url?: string } }[];
   "media:group"?: { "media:content"?: { $?: { url?: string } }[] };
   "content:encoded"?: string;
+  /** PC Gamer puts each story's full text here. */
+  "dc:content"?: string;
   description?: string;
 };
 
@@ -27,27 +35,13 @@ const parser: Parser<Record<string, unknown>, RssItem> = new Parser({
       ["media:thumbnail", "media:thumbnail", { keepArray: false }],
       ["media:group", "media:group"],
       ["content:encoded", "content:encoded"],
+      ["dc:content", "dc:content"],
       ["description", "description"],
     ],
   },
 });
 
 // ---------- small text helpers ----------
-
-const ENTITIES: Record<string, string> = {
-  amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", rsquo: "’", lsquo: "‘",
-  rdquo: "”", ldquo: "“", ndash: "–", mdash: "—", hellip: "…", pound: "£", euro: "€",
-};
-
-export function decodeEntities(s: string): string {
-  return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, code: string) => {
-    if (code[0] === "#") {
-      const n = code[1].toLowerCase() === "x" ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
-      return Number.isFinite(n) ? String.fromCodePoint(n) : m;
-    }
-    return ENTITIES[code.toLowerCase()] ?? m;
-  });
-}
 
 function stripHtml(s: string): string {
   return decodeEntities(s.replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
@@ -98,6 +92,9 @@ function safeLink(url: string | undefined): string | null {
   }
 }
 
+/** Feeds that include each story's full text, which the in-app reader can use straight away. */
+const FULL_TEXT_FEEDS = new Set(["ign", "pcgamer"]);
+
 /** Some feeds (PC Gamer) are several MB because they include full articles; keep just the first items. */
 function trimFeed(xml: string, maxItems = 30): string {
   if (xml.length < 1_500_000) return xml;
@@ -121,6 +118,7 @@ async function loadRss(src: SourceDef & { kind: "rss" }, section: SectionDef["id
     let title = it.title ? stripHtml(it.title) : "";
     if (!link || !title) continue;
     if (src.stripSuffix && title.endsWith(src.stripSuffix)) title = title.slice(0, -src.stripSuffix.length).trim();
+    if (FULL_TEXT_FEEDS.has(src.id)) rememberFeedBody(link, title, it["content:encoded"] || it["dc:content"]);
     items.push({
       id: link,
       title,
@@ -212,6 +210,9 @@ async function loadHn(src: SourceDef & { kind: "hn" }, section: SectionDef["id"]
 }
 
 function loadSource(src: SourceDef, section: SectionDef["id"]): Promise<NewsItem[]> {
+  if (src.kind === "guardian") {
+    return cached(`guardian:list:${src.guardianSection}`, GUARDIAN_TTL, () => guardianList(src.guardianSection, src.name, section));
+  }
   return cached(`news:${src.id}`, FEED_TTL, () => {
     switch (src.kind) {
       case "rss":
@@ -267,7 +268,8 @@ async function loadSection(section: SectionDef): Promise<SectionFeed> {
       items = items.concat(r.value);
       sources.push({ id: s.id, name: s.name, homepage: s.homepage, ok: true, count: r.value.length });
     } else {
-      sources.push({ id: s.id, name: s.name, homepage: s.homepage, ok: false, count: 0, error: errorMessage(r.reason) });
+      const hint = r.reason instanceof GuardianKeyError ? r.reason.hint : undefined;
+      sources.push({ id: s.id, name: s.name, homepage: s.homepage, ok: false, count: 0, error: errorMessage(r.reason), ...(hint ? { hint } : {}) });
     }
   });
   items = keepRecent(dedupe(newestFirst(items)), PER_SECTION).map(tidySummary);

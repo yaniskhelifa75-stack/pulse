@@ -21,10 +21,9 @@ export const SECTION_META: Record<SectionId, SectionMeta> = {
   banking: { id: "banking", label: "Banking & Markets", short: "Markets", text: "text-banking", bg: "bg-banking", border: "border-banking", accent: "var(--color-banking)" },
   world: { id: "world", label: "World & Politics", short: "World", text: "text-world", bg: "bg-world", border: "border-world", accent: "var(--color-world)" },
   gaming: { id: "gaming", label: "Gaming", short: "Gaming", text: "text-gaming", bg: "bg-gaming", border: "border-gaming", accent: "var(--color-gaming)" },
-  x: { id: "x", label: "Live from X", short: "X", text: "text-x", bg: "bg-x", border: "border-x", accent: "var(--color-x)" },
 };
 
-export const SECTION_ORDER: SectionId[] = ["football", "ai", "banking", "world", "gaming", "x"];
+export const SECTION_ORDER: SectionId[] = ["football", "ai", "banking", "world", "gaming"];
 
 /** Inline style that sets the neon accent for an element and everything inside it. */
 export function accentStyle(id: SectionId | null | undefined, extra?: CSSProperties): CSSProperties {

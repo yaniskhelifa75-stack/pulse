@@ -16,7 +16,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <div className="card w-full max-w-sm p-7 sm:p-8">
         <div className="mb-6 flex items-center gap-3">
           <span className="grid size-10 place-items-center rounded-xl border border-line-2 bg-surface-2 text-ai">
-            <PulseMark className="size-5" />
+            <PulseMark animated className="size-5" />
           </span>
           <h1 className="font-display text-[22px] font-semibold">Pulse</h1>
         </div>
