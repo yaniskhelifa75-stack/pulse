@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-10-25: Tasbih counter
+
+- **Tasbih counter** (like a hand counter) at the top of the Athkar tab and on the overview: press the big round button
+  each time you say the phrase and it counts 1, 2, 3... Pick the phrase (سُبْحَانَ اللَّهِ, الْحَمْدُ لِلَّهِ,
+  اللَّهُ أَكْبَرُ, أَسْتَغْفِرُ اللَّهَ, لَا إِلَهَ إِلَّا اللَّهُ, سُبْحَانَ اللَّهِ وَبِحَمْدِهِ, اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ)
+  and a target (33, 99, 100 or no limit): the gold ring fills towards it, then the next round starts. Reaching the
+  target gives a short buzz on phones that allow it (Android; iPhones don't). Each phrase keeps its own count, plus
+  today's total across all of them. Reset takes two taps. Both counters share the same count, kept in this browser.
+- The overview's Athkar card moved up from the bottom into a new **Athkar & Tasbih** row right under Live TV.
+- A **small round tasbih counter** sits above the date at the top of the overview: the same circle as on the
+  Athkar tab, smaller, with the dhikr (e.g. الْحَمْدُ لِلَّهِ), the count and "5 / 33" inside. Tap it to count;
+  every dhikr is shown as a button beside it (under it on a phone): tap one to switch to it straight away. The limit
+  is the one set in the Athkar section, and it shares the same count.
+
 ## 2026-10-25: Athkar, The Guardian instead of Reuters, Live from X removed
 
 - **New Athkar tab** (in the old X tab's place, in the prayer times' gold), all in Arabic, from **Hisn al-Muslim**

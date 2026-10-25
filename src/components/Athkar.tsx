@@ -29,6 +29,7 @@ import {
 } from "@/lib/athkar";
 import { ArrowRightIcon, CheckIcon, ChevronDownIcon, ExternalIcon, ResetIcon } from "./Icons";
 import { PrayerTimes } from "./PrayerTimes";
+import { Tasbih } from "./Tasbih";
 
 const ACCENT = { ["--accent" as string]: "var(--color-prayer)" } as CSSProperties;
 const LISTS: AthkarList[] = ["morning", "evening"];
@@ -296,7 +297,11 @@ export function AthkarView({ now }: { now: number }) {
 
       <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_230px]">
         <div className="min-w-0">
-          <div data-zone="athkar" className="rise space-y-3" style={{ ["--i" as string]: 1 } as CSSProperties}>
+          <div data-zone="tasbih" className="rise mb-6" style={{ ["--i" as string]: 1 } as CSSProperties}>
+            <Tasbih />
+          </div>
+
+          <div data-zone="athkar" className="rise space-y-3" style={{ ["--i" as string]: 2 } as CSSProperties}>
             {LISTS.map((l) => (
               <AthkarSection key={l} list={l} time={time} now={now} open={open[l]} onToggle={() => setOpen((o) => ({ ...o, [l]: !o[l] }))} />
             ))}

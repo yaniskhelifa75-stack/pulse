@@ -18,6 +18,7 @@ import { MatchSheet, MatchSheetProvider, useMatchSheetState } from "./MatchSheet
 import { PrayerTimes } from "./PrayerTimes";
 import { Reader, ReaderProvider, useOpenReader, useReaderState } from "./Reader";
 import { ScoresPanel, ScoresStrip } from "./Scores";
+import { Tasbih, TasbihMini } from "./Tasbih";
 import { Ticker, TickerMarquee } from "./Ticker";
 
 type Tab = "all" | SectionId | "athkar" | "saved";
@@ -591,6 +592,7 @@ function Overview(
     <>
       <section data-zone="hero" className="mb-7 grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-end lg:gap-8" aria-labelledby="today-heading">
         <div className="rise">
+          <TasbihMini className="mb-5" />
           <p className="text-[12.5px] font-semibold uppercase tracking-[0.22em] text-muted">{greeting(now)}</p>
           <h1 id="today-heading" className="mt-2 font-display text-[36px] font-semibold leading-[1.02] tracking-tight sm:text-[52px]">
             {now ? new Date(now).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }) : "Today"}
@@ -618,6 +620,19 @@ function Overview(
 
       <LiveTV className="mb-7" />
 
+      <section
+        data-zone="section-athkar"
+        className="mb-12"
+        style={{ ["--accent" as string]: tabAccent("athkar") } as CSSProperties}
+        aria-labelledby="block-athkar"
+      >
+        <BlockHeader id="block-athkar" title="Athkar & Tasbih" sub="Morning and evening remembrance, and your tasbih counter" />
+        <div className="grid items-start gap-4 lg:grid-cols-2">
+          <AthkarCard now={now} onOpen={() => goTo("athkar")} />
+          <Tasbih compact onOpenFull={() => goTo("athkar")} />
+        </div>
+      </section>
+
       <div data-zone="markets" className="rise mb-12" style={{ ["--i" as string]: 2 } as CSSProperties}>
         <TickerMarquee data={markets} error={errors.markets} />
       </div>
@@ -636,10 +651,6 @@ function Overview(
         {SECTION_ORDER.map((id) => (
           <SectionBlock key={id} id={id} feed={feeds.get(id)} newsLoaded={newsLoaded} goTo={goTo} now={now} isSaved={isSaved} onToggleSave={onToggleSave} />
         ))}
-        <section data-zone="section-athkar" style={{ ["--accent" as string]: tabAccent("athkar") } as CSSProperties} aria-labelledby="block-athkar">
-          <BlockHeader id="block-athkar" title="Athkar" sub="Morning and evening remembrance" />
-          <AthkarCard now={now} onOpen={() => goTo("athkar")} />
-        </section>
       </div>
     </>
   );

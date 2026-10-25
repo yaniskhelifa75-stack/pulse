@@ -64,6 +64,8 @@ On your Mac, `npm run dev` still works exactly as before, with no password.
 
 Features:
 
+- **Tasbih counter** on the Athkar tab and the "All" tab: press the big round button each time you say the phrase.
+  Pick the phrase and a target (33, 99, 100 or no limit); each phrase keeps its own count, saved in this browser.
 - **Prayer times for London** beside the date (and in each section's side panel): today's times with the next prayer
   highlighted and a countdown. With `LONDON_PRAYER_TIMES_KEY` in `.env` (and in Vercel) they follow the London Unified
   Prayer Timetable from East London Mosque (free key: https://www.londonprayertimes.com/api/); without it, free

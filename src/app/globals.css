@@ -1249,6 +1249,138 @@
     box-shadow: none;
   }
 
+  /* ---------- tasbih counter (components/Tasbih.tsx) ----------
+     A big round button like a hand counter; the gold ring fills towards the target. */
+  .tasbih-card {
+    border-radius: 18px;
+    border: 1px solid var(--color-line);
+    background:
+      radial-gradient(90% 70% at 50% 60%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 70%),
+      color-mix(in srgb, var(--color-surface) 85%, transparent);
+    padding: 1rem 1.1rem 1.1rem;
+  }
+  @media (min-width: 640px) {
+    .tasbih-card {
+      padding: 1.25rem 1.4rem 1.3rem;
+    }
+  }
+  .tasbih-phrase-pill {
+    font-family: var(--font-arabic);
+    font-size: 17px;
+    line-height: 1.5;
+    padding-block: 0.3rem;
+  }
+  .tasbih-select {
+    width: 100%;
+    height: 2.75rem;
+    padding: 0 0.9rem;
+    border-radius: 0.8rem;
+    border: 1px solid var(--color-line-2);
+    background: var(--color-surface-2);
+    color: var(--color-ink);
+    font-family: var(--font-arabic);
+    font-size: 18px;
+  }
+  .tasbih-button {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: min(260px, 72vw);
+    aspect-ratio: 1;
+    border-radius: 9999px;
+    border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--color-line));
+    background:
+      radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--accent) 14%, var(--color-surface-2)), var(--color-surface) 70%);
+    box-shadow: 0 0 46px -18px color-mix(in srgb, var(--accent) 80%, transparent);
+    -webkit-user-select: none;
+    user-select: none;
+    touch-action: manipulation; /* fast repeated taps, no double-tap zoom */
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 0.12s var(--ease-soft);
+  }
+  .tasbih-card--compact .tasbih-button {
+    width: min(200px, 58vw);
+  }
+  .tasbih-button:active {
+    transform: scale(0.97);
+  }
+  .tasbih-button:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--accent) 85%, white);
+    outline-offset: 4px;
+  }
+  .tasbih-button[data-reached] {
+    box-shadow: 0 0 60px -10px var(--accent);
+  }
+  .tasbih-ring {
+    position: absolute;
+    inset: 7px;
+    width: calc(100% - 14px);
+    height: calc(100% - 14px);
+    transform: rotate(-90deg); /* start the ring at the top */
+  }
+  .tasbih-ring__track {
+    fill: none;
+    stroke: var(--color-surface-3);
+    stroke-width: 3;
+  }
+  .tasbih-ring__fill {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 3.5;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.25s var(--ease-soft);
+  }
+  .tasbih-phrase {
+    font-family: var(--font-arabic);
+    font-size: 19px;
+    line-height: 1.6;
+    color: var(--accent);
+  }
+  .tasbih-count {
+    font-family: var(--font-display);
+    font-size: 64px;
+    font-weight: 600;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-ink);
+  }
+  .tasbih-card--compact .tasbih-count {
+    font-size: 50px;
+  }
+  .tasbih-sub {
+    font-size: 13px;
+    color: var(--color-muted);
+  }
+  .tasbih-target {
+    min-width: 2.75rem;
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
+  }
+  /* The small round counter above the date on the overview: the same circle, smaller. */
+  .tasbih-button--small {
+    width: 150px;
+    flex-shrink: 0;
+  }
+  .tasbih-phrase-pill--mini {
+    font-size: 15.5px;
+    padding: 0.15rem 0.7rem;
+  }
+  .tasbih-button--small .tasbih-ring {
+    inset: 5px;
+    width: calc(100% - 10px);
+    height: calc(100% - 10px);
+  }
+  .tasbih-button--small .tasbih-phrase {
+    font-size: 16px;
+    line-height: 1.5;
+  }
+  .tasbih-button--small .tasbih-count {
+    font-size: 34px;
+  }
+  .tasbih-button--small .tasbih-sub {
+    font-size: 11px;
+  }
+
   /* Duas: one group per chapter of the book, opened and closed with the browser's own <details>. */
   .dua-group {
     border-radius: 18px;
@@ -1829,6 +1961,7 @@
   .card:hover,
   .card:hover .card__img,
   .athkar-card:active,
+  .tasbih-button:active,
   .cta:active,
   .tv-poster:hover .tv-play,
   .tv-poster:focus-visible .tv-play {
