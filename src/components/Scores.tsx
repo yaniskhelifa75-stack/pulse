@@ -178,7 +178,7 @@ export function ScoresStrip({ data, now, error }: { data: ScoresResponse | null;
 
 const GROUP_PREVIEW = 8;
 
-type GroupId = "live" | "big" | "upcoming" | "results";
+export type GroupId = "live" | "big" | "upcoming" | "results";
 
 interface Group {
   id: GroupId;
@@ -205,8 +205,34 @@ function DayCards({ items, now, live }: { items: Match[]; now: number; live: boo
   );
 }
 
-export function ScoresPanel({ data, now, error }: { data: ScoresResponse | null; now: number; error?: string }) {
-  const [comp, setComp] = useState<string>("all");
+/**
+ * The Football tab's matches. It can be shown in two parts that share one competition filter: `only` picks the
+ * groups (Live now and Big matches at the top, Upcoming and Recent results lower down, with the Transfers tracker
+ * in between), and `comp` / `onComp` let the page hold the filter. The chips only show where `filter` is on.
+ */
+export function ScoresPanel({
+  data,
+  now,
+  error,
+  only,
+  comp: compProp,
+  onComp,
+  filter = true,
+  emptyText,
+}: {
+  data: ScoresResponse | null;
+  now: number;
+  error?: string;
+  only?: GroupId[];
+  comp?: string;
+  onComp?: (comp: string) => void;
+  filter?: boolean;
+  /** Said when none of `only`'s groups has a match (instead of "No matches in the last 7 days or the next 14"). */
+  emptyText?: string;
+}) {
+  const [ownComp, setOwnComp] = useState<string>("all");
+  const comp = compProp ?? ownComp;
+  const setComp = onComp ?? setOwnComp;
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const filtered = useMemo(() => (data?.matches ?? []).filter((m) => comp === "all" || m.competitionId === comp), [data, comp]);
 
@@ -228,24 +254,27 @@ export function ScoresPanel({ data, now, error }: { data: ScoresResponse | null;
       { id: "results", title: "Recent results", hint: "last 7 days", parts: [{ items: orderByDay(rest.filter((m) => m.state === "post"), now), preview: GROUP_PREVIEW }] },
     ];
     return list
+      .filter((g) => !only || only.includes(g.id))
       .map((g) => ({ ...g, parts: g.parts.filter((p) => p.items.length > 0) }))
       .filter((g) => g.parts.length > 0);
-  }, [filtered, now]);
+  }, [filtered, now, only]);
 
-  if (!data) return <ScoresStrip data={null} now={now} error={error} />;
+  if (!data) return filter ? <ScoresStrip data={null} now={now} error={error} /> : null;
   const compName = COMPETITIONS.find((c) => c.id === comp)?.name;
 
   return (
     <div>
-      <div className="mb-6 flex flex-wrap gap-2" role="group" aria-label="Filter by competition">
-        {[{ id: "all", name: "All competitions" }, ...COMPETITIONS].map((c) => (
-          <button key={c.id} type="button" onClick={() => setComp(c.id)} aria-pressed={comp === c.id} className="pill">
-            {c.name}
-          </button>
-        ))}
-      </div>
+      {filter ? (
+        <div className="mb-6 flex flex-wrap gap-2" role="group" aria-label="Filter by competition">
+          {[{ id: "all", name: "All competitions" }, ...COMPETITIONS].map((c) => (
+            <button key={c.id} type="button" onClick={() => setComp(c.id)} aria-pressed={comp === c.id} className="pill">
+              {c.name}
+            </button>
+          ))}
+        </div>
+      ) : null}
       {groups.length === 0 ? (
-        <p className="text-[14px] text-muted">No {compName ?? ALL_COMPETITIONS} matches in the last 7 days or the next 14.</p>
+        <p className="text-[14px] text-muted">{emptyText ?? `No ${compName ?? ALL_COMPETITIONS} matches in the last 7 days or the next 14.`}</p>
       ) : (
         groups.map((g) => {
           const total = g.parts.reduce((n, p) => n + p.items.length, 0);
@@ -278,7 +307,7 @@ export function ScoresPanel({ data, now, error }: { data: ScoresResponse | null;
           );
         })
       )}
-      {data.errors.length > 0 ? <p className="mt-4 text-[12.5px] text-faint">Some matches couldn&apos;t be loaded: {data.errors.join("; ")}</p> : null}
+      {data.errors.length > 0 && filter ? <p className="mt-4 text-[12.5px] text-faint">Some matches couldn&apos;t be loaded: {data.errors.join("; ")}</p> : null}
     </div>
   );
 }

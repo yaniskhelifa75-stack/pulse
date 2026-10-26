@@ -3,8 +3,9 @@
 
 import { cached, remember } from "./cache";
 import { HttpError, fetchHead } from "./http";
+import { RobotsDisallowedError } from "./robots";
 import { classifyLink, isApiOnly } from "./linkKinds";
-import { allowedUrl } from "./safeUrl";
+import { allowedUrl, withoutTracking } from "./safeUrl";
 
 const TTL = 24 * 60 * 60 * 1000; // an article's photo rarely changes, so remember it for a day
 
@@ -66,10 +67,10 @@ export async function findArticleImage(raw: string): Promise<string | null> {
   try {
     return await cached(`img:${page}`, TTL, async () => {
       try {
-        return pickImage(await fetchHead(page, { check: allowedUrl }), page);
+        return pickImage(await fetchHead(withoutTracking(url).toString(), { check: allowedUrl }), page);
       } catch (err) {
-        // A page that refuses us (403 and the like) won't change its mind soon, so remember "none".
-        if (err instanceof HttpError) return null;
+        // A page that refuses us (403 and the like, or its robots.txt) won't change its mind soon, so remember "none".
+        if (err instanceof HttpError || err instanceof RobotsDisallowedError) return null;
         throw err; // timeouts, network blips and refused redirects aren't remembered
       }
     });

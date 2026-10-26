@@ -1,7 +1,7 @@
 # Pulse
 
 Your personal news dashboard: one dark-mode page with live feeds for football, AI, banking & markets,
-world news and gaming, plus London prayer times and Athkar.
+world news, and GTA 6 and Rainbow Six Siege, plus London prayer times and Athkar.
 
 ## How to run it
 
@@ -55,17 +55,22 @@ On your Mac, `npm run dev` still works exactly as before, with no password.
 
 | Section | What it shows | Where it comes from (all free) |
 | --- | --- | --- |
-| Football | News; live scores and fixtures for the Premier League, LaLiga, Serie A, Bundesliga, Ligue 1 and Champions League (last 7 days and next 14), biggest matches first, with a page for every match; league tables and top scorers, assists and shots on target | BBC Sport, Sky Sports and ESPN news; scores, match details, tables and leaders from ESPN's free public data (the same data the claudinho tool uses) |
-| AI | Latest AI news | The Verge AI, TechCrunch AI, Hugging Face blog, Hacker News (AI stories with 30+ points) |
-| Banking & Markets | Deals, M&A, banks and stocks, plus a FTSE 100 / S&P 500 / Nasdaq ticker | FT Mergers & Acquisitions, NYT DealBook, CNBC Finance, Investing and Earnings; ticker from Yahoo Finance |
-| World & Politics | Top world news | BBC World, The Guardian (World section, through its official API: needs a free key, see below), Al Jazeera |
-| Gaming | Gaming news | IGN, Eurogamer, PC Gamer |
+| Football | News; live scores and fixtures for the Premier League, LaLiga, Serie A, Bundesliga, Ligue 1 and Champions League (last 7 days and next 14), biggest matches first, with a page for every match; a **Transfers** tracker; league tables and top scorers, assists and shots on target | BBC Sport, Sky Sports, ESPN and Fabrizio Romano (his Telegram channel) news; scores, match details, tables and leaders from ESPN's free public data (the same data the claudinho tool uses); Transfers: see below |
+| AI | What the community built first ("I built..." posts, Show HN, dev.to write-ups, Product Hunt launches, new open models trending on Hugging Face), then new MCP / Claude Code repos, Claude Code releases, new skills and tools, Simon Willison, Latent Space's AI News; then 5 AI industry stories | Bluesky search, Hacker News (Algolia's API), dev.to and Product Hunt feeds, Hugging Face's API, GitHub's REST API, simonwillison.net and latent.space feeds; industry news from The Verge AI, TechCrunch AI, Hugging Face blog, Hacker News |
+| Banking & Markets | Deals, M&A, banks and stocks, plus a FTSE 100 / S&P 500 / Nasdaq ticker, **From people you trust** and **Trending on Bluesky** | FT Mergers & Acquisitions, NYT DealBook, CNBC Finance, Investing and Earnings; ticker from Yahoo Finance; Net Interest, Matt Levine (his Bluesky posts), FT Alphaville; Bluesky's "Trending Finance" feed |
+| World & Politics | Top world news, **From people you trust**, **Trending on Bluesky** and trending topics | BBC World, The Guardian (World section, through its official API: needs a free key, see below), Al Jazeera; Reuters (its Bluesky posts), The Economist, Bellingcat; Bluesky's "News" feed and its own trending topics |
+| Gaming | GTA 6 and Rainbow Six Siege only: the community first (players' Bluesky posts and fan sites' finds), then official updates, then the big sites; new releases with a GTA 6 countdown | Rockstar Intel, GTA BOOM, Dexerto (GTA and Siege pages), TheGamer's Siege page, Siege on Steam, and IGN / Eurogamer / PC Gamer stories that name either game; Bluesky search; new releases from RAWG (free `RAWG_API_KEY`) |
 | Athkar (أذكار) | Morning and evening athkar with a tap counter, and duas for everyday moments, in Arabic | Hisn al-Muslim (حصن المسلم) by Sa'id ibn Ali ibn Wahf al-Qahtani, from the book's official site (hisnmuslim.com), stored inside Pulse |
 
 Features:
 
-- **Tasbih counter** on the Athkar tab and the "All" tab: press the big round button each time you say the phrase.
+- **Tasbih counter** on the Athkar tab: press the big round button each time you say the phrase.
   Pick the phrase and a target (33, 99, 100 or no limit); each phrase keeps its own count, saved in this browser.
+  Every count goes back to 0 at Fajr each day (London time, from the prayer timetable).
+- **London weather** under the date: the temperature, what it's like, feels-like, today's high and low, and one
+  line on what's coming ("Rain likely from 15:00 (70%)"; from 8pm, tomorrow), with the weather drawn behind the whole
+  top of the page (drifting clouds, falling rain or snow, sun, stars, fog, storm flashes; still under Reduce motion). From Open-Meteo
+  (free, no key, credited on the page), kept for 15 minutes.
 - **Prayer times for London** beside the date (and in each section's side panel): today's times with the next prayer
   highlighted and a countdown. With `LONDON_PRAYER_TIMES_KEY` in `.env` (and in Vercel) they follow the London Unified
   Prayer Timetable from East London Mosque (free key: https://www.londonprayertimes.com/api/); without it, free
@@ -117,6 +122,12 @@ Features:
   kick-off each team's recent form, league position and past meetings. Lineups usually appear about an hour before
   kick-off and the page picks them up by itself; during a match it updates every 30 seconds.
   Cmd-click (or long-press on a phone) a match to open ESPN's page instead.
+- **Football news** on the Football tab (after Live now and Big matches, before the long lists): BBC Sport, Sky
+  Sports, ESPN and Fabrizio Romano mixed with the last two weeks' transfer news (two headlines, then a transfer story), or
+  just the news, or just the **Transfers** tracker.
+  The overview's Football block mixes in this week's transfers too (HERE WE GO first). See "Trusted sources" below.
+  Tapping one of Fabrizio Romano's posts opens X's own embedded copy of it in the reader (X's official embed, "do not
+  track" on), so his videos play inside Pulse; long posts also show Pulse's full text under it.
 - **Search** box at the top (press `/` to jump to it). It searches the section you're in, or every section on the
   "All" and "Athkar" tabs.
 - **Filter by section** with the tabs under the search box. `j` / `k` also move between stories on the page.
@@ -139,6 +150,46 @@ news and the full stories inside the reader. Without it, everything else works; 
 To stay well inside 500 calls a day, the list of Guardian stories is downloaded at most every 10 minutes (the
 Refresh button doesn't fetch it again sooner) and each article is kept for 6 hours. The `.env` file stays on your
 Mac and is never shown on the page.
+
+## Trusted sources (Transfers, AI builders, people you trust)
+
+Picked by Yanis from Scout's research. All are in `src/lib/sources.ts` (`TRANSFER_SOURCES`, `TRANSFER_EXTRAS`,
+`TRUSTED_SECTIONS`, `BUILDER_SOURCES`), each with a one-line "why trust them" note (and a neutral note on its point of
+view where that matters), shown under each block in **Why these sources?**.
+
+**Transfers** (Football tab): Fabrizio Romano's official Telegram channel (it repeats his X posts; reposts, replies and
+sponsored posts are left out), David Ornstein (his Bluesky posts and his stories on The Athletic), The Guardian's
+transfer window coverage (through its API) and BBC Sport's gossip column (always marked Rumour). Each story gets a
+**deal stage** from Fabrizio's own wording: Interest, Talks, Bid, Advanced, Agreement, **HERE WE GO** (gold), Final
+steps (medical, contract signed), Official, or Off (which beats everything). The matcher is `src/lib/stages.ts`; it
+only counts words like "talks" or "offer" when the post is about a deal, and ignores "no negotiations" or "hope to
+get the deal done". Chips filter by stage, a list picks a club (clubs come from ESPN's tables plus short forms like
+Man Utd, Spurs, Barça, PSG, BVB). Below: Fabrizio's Here We Go Podcast (plays inside Pulse) and the most-liked
+posts on Bluesky's "Premier League Football" feed.
+
+**AI tab:** new GitHub repos tagged `mcp`, `mcp-server` or `claude-code` (last 14 days, 20+ stars), Claude Code's
+release notes, the newest additions to the awesome-claude-code list, Show HN projects about AI tools (last 7 days,
+10+ points), Simon Willison's notes on Claude Code, MCP and skills, and Latent Space's daily AI News. Tapping a repo
+shows "In brief" from its README. Then five AI industry stories.
+
+**Banking & Markets and World & Politics:** "From people you trust" (Net Interest, Matt Levine, FT Alphaville; Reuters,
+The Economist, Bellingcat) and "Trending on Bluesky". Reuters', The Economist's and Bellingcat's stories also go on
+the world map.
+
+Rules Pulse follows for these:
+- **robots.txt is respected.** GitHub is read only through its REST API and YouTube only through its Data API (their
+  sites ask apps not to read the `.atom` and `videos.xml` feeds). Every feed above was checked against its site's
+  robots.txt, and the reader now checks a site's robots.txt before downloading any page (`src/lib/robots.ts`).
+- **No Reddit** (it blocks apps it hasn't approved).
+- **Paywalls are respected.** The Athletic, FT, The Economist and Bloomberg are never downloaded: the reader shows the
+  summary or the post and a "for subscribers" note. Reuters doesn't let apps read its site, so Pulse shows its own
+  Bluesky posts, with a note.
+- **Each source is kept on Pulse's server** (`src/lib/social/ttl.ts`): Telegram 5 minutes, Bluesky 6–10, RSS 12,
+  The Guardian 15, Hacker News 30, GitHub 60 (READMEs 6 hours). If one doesn't answer, the last copy is
+  shown. The Refresh button doesn't make them ask sooner.
+- Keys: `YOUTUBE_API_KEY` (Fabrizio's videos; 1 of 10,000 free daily units per call, never the 100-unit search) and
+  `GUARDIAN_API_KEY` (shared with World & Politics: at most about 240 of its 500 daily calls). An optional
+  `GITHUB_TOKEN` only raises GitHub's limit of 60 calls an hour; it isn't needed. All go in `.env` (see `.env.example`).
 
 ## Where the Athkar text comes from
 
@@ -171,11 +222,11 @@ The country shapes are in `public/maps/world-110m.json` (Natural Earth data, mad
 
 ## Good to know
 
-- Some publishers (FT, NYT, The Verge) have paywalls. Pulse shows their feed summary only; "Open the original" may ask
-  you to sign in or subscribe.
+- Some publishers (FT, NYT and The Athletic, The Economist, Bloomberg, The Verge) have paywalls. Pulse shows their
+  feed summary (or the post about it) only; "Open the original" may ask you to sign in or subscribe.
 - Reading an article inside Pulse means Pulse's server downloads that one page when you open the story (and the next
-  one, ahead of time). ESPN and The Guardian stories come from their APIs instead, and IGN and PC Gamer stories from
-  their feeds.
+  one, ahead of time), only if that site's robots.txt allows it. ESPN, The Guardian and GitHub come from their APIs
+  instead, and IGN, PC Gamer, Simon Willison, Net Interest and Bellingcat stories from their feeds.
   If a site turns Pulse away or doesn't answer in time, the reader says so and offers "Try again".
 - Market prices come from Yahoo Finance and may be delayed by up to 15 minutes.
 - If a source is down, its name shows in red at the bottom of its card and in the "Sources" box. The rest keeps working.
@@ -196,8 +247,14 @@ feeds, so the browser never talks to the news sites directly. Main files:
 - `src/components/Athkar.tsx`, `src/lib/athkar.ts`, `src/data/athkar.json`, `scripts/build-athkar.mjs`: the Athkar tab,
   its tap counter and morning / evening choice, and the book's text
 - `src/components/PrayerTimes.tsx`, `src/lib/prayer.ts`, `src/lib/usePrayerTimes.ts`: London prayer times
-- `src/lib/safeUrl.ts`, `src/lib/linkKinds.ts`: which links the server may download, and which kinds can't be read
-  (videos, paywalls, live pages)
+- `src/components/Weather.tsx`, `src/lib/weather.ts`, `src/lib/weatherCodes.ts`, `/api/weather`: London weather
+- `src/lib/safeUrl.ts`, `src/lib/linkKinds.ts`, `src/lib/robots.ts`: which links the server may download, which
+  kinds can't be read (videos, paywalls, live pages, social posts) and what each site's robots.txt allows
+- `src/lib/social/`: the trusted sources (Telegram, Bluesky, GitHub, feeds), how long each is kept (`ttl.ts`)
+  and the Transfers, AI builders and "people you trust" lists; `src/lib/stages.ts`: deal stages and clubs;
+  `src/components/FootballNews.tsx` (headlines and transfers mixed), `Gaming.tsx` and `src/lib/games.ts` (the Gaming
+  tab, `/api/games`), `Transfers.tsx`, `Builders.tsx`, `Trusted.tsx`,
+  `Social.tsx`: their blocks
 - `src/components/NewsMap.tsx`, `src/lib/geo/`: the world news map and the place finder
 - `src/lib/news.ts`, `guardian.ts`, `scores.ts`, `markets.ts`: download and tidy each kind of data
 - `src/lib/sources.ts`: the list of sources, competitions, top clubs, Live TV channels and indexes

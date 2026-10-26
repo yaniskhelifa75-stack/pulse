@@ -2,11 +2,13 @@
 // For one link, in this order:
 //  1. Is it a public web page? (safeUrl.ts) Is it a kind of page we can read at all? (linkKinds.ts: videos,
 //     subscriber-only sites, live pages and so on are never downloaded.)
-//  2. IGN and PC Gamer: their feed already had the full text (feedBodies.ts).
+//  2. IGN, PC Gamer, Simon Willison, Net Interest, Bellingcat: their feed already had the full text (feedBodies.ts).
 //     The Guardian: only ever through its official API (guardian.ts): the text that came with the list of
 //     stories, or one API call. Its web pages are never downloaded.
+//     GitHub repositories: their README, through GitHub's API (social/github.ts). github.com is never downloaded.
 //  3. ESPN: its free API (extract/sites.ts).
-//  4. Otherwise download the page (at most 3 MB, 7 seconds), then take the text from, in order:
+//  4. Otherwise download the page (at most 3 MB, 7 seconds; never when the site's robots.txt says no, see robots.ts),
+//     then take the text from, in order:
 //     the page's structured data (JSON-LD), the known story container for that site, or Mozilla's
 //     Readability (the "reader view" from Firefox), which finds the main text on any page.
 //  5. Check it looks like a real article (enough text, not a "subscribe to continue" stub), then pick the
@@ -22,10 +24,12 @@ import { readMeta } from "./extract/meta";
 import { espnArticle, siteContainer } from "./extract/sites";
 import { feedBody } from "./feedBodies";
 import { GuardianKeyError, GuardianLimitError, guardianArticle } from "./guardian";
-import { RefusedUrlError, fetchPage } from "./http";
+import { RefusedUrlError, fetchPage, type FetchedPage } from "./http";
 import { keyPoints } from "./keyPoints";
-import { classifyLink, isApiOnly } from "./linkKinds";
-import { allowedUrl, normalizeUrl } from "./safeUrl";
+import { apiReader, classifyLink } from "./linkKinds";
+import { GithubLimitError, readme, repoFromUrl } from "./social/github";
+import { RobotsDisallowedError } from "./robots";
+import { allowedUrl, normalizeUrl, withoutTracking } from "./safeUrl";
 import { decodeEntities } from "./text";
 import type { ArticleBlock, ArticleResponse, UnavailableReason } from "./types";
 
@@ -89,7 +93,14 @@ async function readPage(u: URL, url: string): Promise<Result> {
     return enoughText(blocks) ? finish(url, blocks, espn.headline ?? "") : unavailable(url, "notext");
   }
 
-  const page = await fetchPage(u.toString(), { timeoutMs: 7_000, maxBytes: 3_000_000, check: allowedUrl });
+  let page: FetchedPage;
+  try {
+    page = await fetchPage(withoutTracking(u).toString(), { timeoutMs: 7_000, maxBytes: 3_000_000, check: allowedUrl });
+  } catch (err) {
+    // The site's robots.txt asks apps not to read this page: say so (and remember it for a day).
+    if (err instanceof RobotsDisallowedError) return unavailable(url, "blocked");
+    throw err;
+  }
 
   // Redirected to a video, a paywall, a live page...?
   const finalUrl = allowedUrl(page.finalUrl) ?? u;
@@ -164,6 +175,22 @@ async function readGuardian(u: URL, url: string): Promise<Result> {
   }
 }
 
+/** A GitHub repository: its README through GitHub's API (kept 6 hours), with the key points picked from it. */
+async function readGithub(u: URL, url: string): Promise<Result> {
+  const repo = repoFromUrl(u.toString());
+  if (!repo) return unavailable(url, "unsupported");
+  try {
+    const html = await readme(repo);
+    if (!html) return unavailable(url, "notext");
+    const blocks = toBlocks(parseDocument(stripHeavy(html)).body);
+    return enoughText(blocks) ? finish(url, blocks, repo.split("/")[1].replace(/[-_]+/g, " ")) : unavailable(url, "notext");
+  } catch (err) {
+    // GitHub's free allowance used up: nothing is remembered, so it works again as soon as GitHub resets.
+    if (err instanceof GithubLimitError) return unavailable(url, "limited", undefined, 0);
+    throw err;
+  }
+}
+
 function ttlOf(r: Result): number {
   return r.ttl ?? (r.status === "ok" ? 6 * HOUR : 24 * HOUR);
 }
@@ -183,7 +210,10 @@ export async function getArticle(raw: string): Promise<ArticleResponse> {
 
   const key = normalizeUrl(u);
   try {
-    return publicShape(await cached(`article:${key}`, ttlOf, () => (isApiOnly(u) ? readGuardian(u, raw) : readPage(u, raw))));
+    const api = apiReader(u);
+    return publicShape(
+      await cached(`article:${key}`, ttlOf, () => (api === "guardian" ? readGuardian(u, raw) : api === "github" ? readGithub(u, raw) : readPage(u, raw))),
+    );
   } catch (err) {
     // A redirect to a refused address is a firm "no"; timeouts and network blips are worth trying again.
     if (err instanceof RefusedUrlError) return { status: "unavailable", url: raw, reason: "unsupported" };

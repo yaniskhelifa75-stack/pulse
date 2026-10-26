@@ -26,6 +26,19 @@ export function allowedUrl(raw: string | URL): URL | null {
 const TRACKING = /^(utm_[a-z]+|at_[a-z_]+|traffic_source|ito|ns_[a-z]+|cmpid|ocid|fbclid|gclid|mc_cid|mc_eid|syn-[0-9a-f]+)$/i;
 
 /**
+ * The same address without tracking tags (utm_*, BBC's at_*, Al Jazeera's traffic_source...) or the #part, for
+ * downloading the page: cleaner, and some sites' robots.txt asks apps not to read the tagged addresses.
+ */
+export function withoutTracking(u: URL): URL {
+  const out = new URL(u);
+  out.hash = "";
+  for (const key of [...out.searchParams.keys()]) {
+    if (TRACKING.test(key)) out.searchParams.delete(key);
+  }
+  return out;
+}
+
+/**
  * The same article written one way, for remembering it: drops tracking tags (utm_*, BBC's at_*,
  * Al Jazeera's traffic_source...), the #part and "www.". Safe to use in the browser.
  */

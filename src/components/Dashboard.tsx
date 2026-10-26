@@ -2,13 +2,18 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { clockTime, timeAgo } from "@/lib/format";
+import { COMPETITIONS } from "@/lib/sources";
 import { SECTION_META, SECTION_ORDER, accentStyle } from "@/lib/sections";
 import { mixedTop, splitLead } from "@/lib/stories";
-import type { MarketsResponse, NewsItem, NewsResponse, ScoresResponse, SectionFeed, SectionId } from "@/lib/types";
+import type { BuildersResponse, GamesResponse, MarketsResponse, NewsItem, NewsResponse, ScoresResponse, SectionFeed, SectionId, TransfersResponse, TrustedResponse, WeatherResponse } from "@/lib/types";
 import { useFocusZones } from "@/lib/useFocusZones";
 import { useReducedMotion } from "@/lib/useReducedMotion";
 import { useSaved } from "@/lib/useSaved";
+import { useSocial } from "@/lib/useSocial";
 import { AthkarCard, AthkarView } from "./Athkar";
+import { BuildersView } from "./Builders";
+import { FootballNews, overviewFootball, showsAsPost } from "./FootballNews";
+import { GamingView, overviewGaming } from "./Gaming";
 import { ArrowRightIcon, CloseIcon, ExternalIcon, FocusIcon, PulseMark, RefreshIcon, SearchIcon } from "./Icons";
 import { LeadCard, LeadSkeleton, RowCard, RowSkeleton, ShowMore, TileCard, TileSkeleton } from "./NewsList";
 import { Leagues } from "./Leagues";
@@ -18,8 +23,10 @@ import { MatchSheet, MatchSheetProvider, useMatchSheetState } from "./MatchSheet
 import { PrayerTimes } from "./PrayerTimes";
 import { Reader, ReaderProvider, useOpenReader, useReaderState } from "./Reader";
 import { ScoresPanel, ScoresStrip } from "./Scores";
-import { Tasbih, TasbihMini } from "./Tasbih";
+import { PostCard } from "./Social";
 import { Ticker, TickerMarquee } from "./Ticker";
+import { TrustedBlocks } from "./Trusted";
+import { WeatherBackdrop, WeatherNow } from "./Weather";
 
 type Tab = "all" | SectionId | "athkar" | "saved";
 const TABS: Tab[] = ["all", ...SECTION_ORDER, "athkar", "saved"];
@@ -32,10 +39,10 @@ const NO_ITEMS: NewsItem[] = [];
 
 const BLURB: Record<SectionId, string> = {
   football: "The Premier League, LaLiga, Serie A, Bundesliga, Ligue 1 and Champions League: news, live scores, fixtures, tables and top scorers.",
-  ai: "Models, labs, research and the AI industry.",
+  ai: "What the community built and released first (Bluesky, Show HN, dev.to, Product Hunt, new open models), then new MCP and Claude Code tools on GitHub, Claude Code releases and skills, and hands-on notes. AI industry news at the bottom.",
   banking: "Investment banking deals, M&A, banks and stock markets.",
   world: "Top international and political news.",
-  gaming: "Games, consoles and PC gaming news.",
+  gaming: "GTA 6 and Rainbow Six Siege: what fans are finding, the rumours and what people post, plus new game releases.",
 };
 
 async function getJson<T>(path: string, force: boolean): Promise<T> {
@@ -101,6 +108,8 @@ export default function Dashboard() {
   const [errors, setErrors] = useState<Partial<Record<"news" | "scores" | "markets", string>>>({});
   const [loading, setLoading] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
+  // Goes up on every refresh after the first load, so the trusted-sources blocks ask for a fresh copy too.
+  const [refreshTick, setRefreshTick] = useState(0);
   const [now, setNow] = useState(0);
   const [tab, setTab] = useState<Tab>("all");
   const [query, setQuery] = useState("");
@@ -151,17 +160,25 @@ export default function Dashboard() {
     [loadScores],
   );
 
+  const refreshAll = useCallback(
+    (force = false) => {
+      setRefreshTick((t) => t + 1);
+      return loadAll(force);
+    },
+    [loadAll],
+  );
+
   // First load, the 5-minute auto-refresh, and a clock tick so "5m ago" stays correct.
   useEffect(() => {
     setNow(Date.now());
     void loadAll();
-    const refresh = setInterval(() => void loadAll(), AUTO_REFRESH_MS);
+    const refresh = setInterval(() => void refreshAll(), AUTO_REFRESH_MS);
     const tick = setInterval(() => setNow(Date.now()), 30_000);
     return () => {
       clearInterval(refresh);
       clearInterval(tick);
     };
-  }, [loadAll]);
+  }, [loadAll, refreshAll]);
 
   // While a match is live, or one kicks off within 20 minutes (or should have started), update scores every minute.
   const scoresBusy = !!scores?.matches.some((m) => {
@@ -178,11 +195,11 @@ export default function Dashboard() {
   // Coming back to the tab after a while (e.g. waking the laptop): refresh if the data is old.
   useEffect(() => {
     const onVisible = () => {
-      if (document.visibilityState === "visible" && updatedAt && Date.now() - updatedAt > AUTO_REFRESH_MS) void loadAll();
+      if (document.visibilityState === "visible" && updatedAt && Date.now() - updatedAt > AUTO_REFRESH_MS) void refreshAll();
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [updatedAt, loadAll]);
+  }, [updatedAt, refreshAll]);
 
   // ---------- tabs (remembered in the address bar, e.g. #football) ----------
 
@@ -200,12 +217,17 @@ export default function Dashboard() {
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
 
-  const goTo = useCallback((t: Tab) => {
-    setTab(t);
-    const url = t === "all" ? window.location.pathname + window.location.search : `#${t}`;
-    window.history.replaceState(null, "", url);
-    window.scrollTo({ top: 0 });
-  }, []);
+  /** Switch tab; `anchor` scrolls to a part of the new tab (e.g. the football news) once it's on screen. */
+  const goTo = useCallback(
+    (t: Tab, anchor?: string) => {
+      setTab(t);
+      const url = t === "all" ? window.location.pathname + window.location.search : `#${t}`;
+      window.history.replaceState(null, "", url);
+      window.scrollTo({ top: 0 });
+      if (anchor) window.setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" }), 60);
+    },
+    [reduced],
+  );
 
   // ---------- focus mode (remembered in this browser) ----------
 
@@ -348,7 +370,7 @@ export default function Dashboard() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => void loadAll(true)}
+                      onClick={() => void refreshAll(true)}
                       disabled={loading}
                       className="icon-btn h-10 min-w-10 gap-2 px-2.5 text-[13.5px] font-medium sm:flex sm:px-3.5"
                       aria-label="Refresh all feeds now"
@@ -369,7 +391,7 @@ export default function Dashboard() {
               {serverDown ? (
                 <div role="alert" className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-down/40 bg-down/10 px-5 py-4 text-[14.5px]">
                   <span>Pulse couldn&apos;t load the news ({errors.news}). Check the app is still running, then try again.</span>
-                  <button type="button" onClick={() => void loadAll(true)} className="pill" style={accentStyle(null, { ["--accent" as string]: "var(--color-down)" })}>
+                  <button type="button" onClick={() => void refreshAll(true)} className="pill" style={accentStyle(null, { ["--accent" as string]: "var(--color-down)" })}>
                     Try again
                   </button>
                 </div>
@@ -381,6 +403,7 @@ export default function Dashboard() {
                 ) : tab === "all" ? (
                   <Overview
                     updatedAt={updatedAt}
+                    refreshTick={refreshTick}
                     feeds={feeds}
                     newsLoaded={!!news}
                     scores={scores}
@@ -395,6 +418,7 @@ export default function Dashboard() {
                   <AthkarView now={now} />
                 ) : (
                   <SectionView
+                    key={tab}
                     id={tab}
                     feed={feeds.get(tab)}
                     newsLoaded={!!news}
@@ -402,6 +426,7 @@ export default function Dashboard() {
                     markets={markets}
                     errors={errors}
                     updatedAt={updatedAt}
+                    refreshTick={refreshTick}
                     {...rowProps}
                   />
                 )}
@@ -413,8 +438,9 @@ export default function Dashboard() {
                 <p>
                   Headlines, pictures and summaries come straight from each publisher&apos;s public RSS feed or free API. Tap a story to read
                   it here: the key points are the article&apos;s own sentences, picked automatically, and the original is always one tap away.
-                  Subscriber-only stories show just the feed&apos;s summary. Scores and match details: ESPN. Markets: Yahoo Finance (may be
-                  delayed). Athkar: Hisn al-Muslim. Refreshes automatically every 5 minutes.
+                  Subscriber-only stories show just the feed&apos;s summary. Trusted voices come from their own public Telegram, Bluesky and
+                  YouTube accounts; builder finds from GitHub&apos;s and Hacker News&apos; APIs. Scores and match details: ESPN. Markets: Yahoo
+                  Finance (may be delayed). Athkar: Hisn al-Muslim. Refreshes automatically every 5 minutes.
                 </p>
                 <p className="hidden sm:block">
                   Shortcuts: <span className="text-muted">/</span> search · <span className="text-muted">j</span> /{" "}
@@ -573,30 +599,39 @@ function SourceLine({ feed }: { feed: SectionFeed }) {
 function Overview(
   props: RowProps & {
     updatedAt: number | null;
+    refreshTick: number;
     feeds: Map<SectionId, SectionFeed>;
     newsLoaded: boolean;
     scores: ScoresResponse | null;
     markets: MarketsResponse | null;
     errors: Partial<Record<string, string>>;
-    goTo: (t: Tab) => void;
+    goTo: (t: Tab, anchor?: string) => void;
   },
 ) {
-  const { now, updatedAt, feeds, newsLoaded, scores, markets, errors, goTo, isSaved, onToggleSave } = props;
+  const { now, updatedAt, refreshTick, feeds, newsLoaded, scores, markets, errors, goTo, isSaved, onToggleSave } = props;
   const liveCount = scores?.matches.filter((m) => m.state === "in").length ?? 0;
-  // The map shows the major news: World & Politics, plus Markets stories that name a country.
+  const transfers = useSocial<TransfersResponse>("/api/transfers", refreshTick);
+  const trustedWorld = useSocial<TrustedResponse>("/api/trusted?section=world", refreshTick);
+  const weather = useSocial<WeatherResponse>("/api/weather", refreshTick);
+  // The map shows the major news: World & Politics (with Reuters, The Economist and Bellingcat), plus Markets
+  // stories that name a country.
   const world = feeds.get("world");
   const banking = feeds.get("banking");
-  const mapItems = useMemo(() => [...(world?.items ?? []), ...(banking?.items ?? [])], [world, banking]);
+  const mapItems = useMemo(
+    () => [...(world?.items ?? []), ...(trustedWorld.data?.trusted ?? []), ...(banking?.items ?? [])],
+    [world, banking, trustedWorld.data],
+  );
 
   return (
     <>
-      <section data-zone="hero" className="mb-7 grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-end lg:gap-8" aria-labelledby="today-heading">
+      <section data-zone="hero" className="relative isolate mb-7 grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-end lg:gap-8" aria-labelledby="today-heading">
+        <WeatherBackdrop data={weather.data} />
         <div className="rise">
-          <TasbihMini className="mb-5" />
           <p className="text-[12.5px] font-semibold uppercase tracking-[0.22em] text-muted">{greeting(now)}</p>
           <h1 id="today-heading" className="mt-2 font-display text-[36px] font-semibold leading-[1.02] tracking-tight sm:text-[52px]">
             {now ? new Date(now).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }) : "Today"}
           </h1>
+          <WeatherNow data={weather.data} error={weather.error} now={now} className="mt-4" />
           <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[14px] text-muted">
             <span className="inline-flex items-center gap-2">
               <span className="neon-dot" aria-hidden />
@@ -626,11 +661,8 @@ function Overview(
         style={{ ["--accent" as string]: tabAccent("athkar") } as CSSProperties}
         aria-labelledby="block-athkar"
       >
-        <BlockHeader id="block-athkar" title="Athkar & Tasbih" sub="Morning and evening remembrance, and your tasbih counter" />
-        <div className="grid items-start gap-4 lg:grid-cols-2">
-          <AthkarCard now={now} onOpen={() => goTo("athkar")} />
-          <Tasbih compact onOpenFull={() => goTo("athkar")} />
-        </div>
+        <BlockHeader id="block-athkar" title="Athkar" sub="Morning and evening remembrance. The tasbih counter is on the Athkar tab." />
+        <AthkarCard now={now} onOpen={() => goTo("athkar")} />
       </section>
 
       <div data-zone="markets" className="rise mb-12" style={{ ["--i" as string]: 2 } as CSSProperties}>
@@ -649,21 +681,40 @@ function Overview(
 
       <div className="space-y-16">
         {SECTION_ORDER.map((id) => (
-          <SectionBlock key={id} id={id} feed={feeds.get(id)} newsLoaded={newsLoaded} goTo={goTo} now={now} isSaved={isSaved} onToggleSave={onToggleSave} />
+          <SectionBlock
+            key={id}
+            id={id}
+            feed={feeds.get(id)}
+            transfers={id === "football" ? transfers.data : null}
+            newsLoaded={newsLoaded}
+            goTo={goTo}
+            now={now}
+            isSaved={isSaved}
+            onToggleSave={onToggleSave}
+          />
         ))}
       </div>
     </>
   );
 }
 
-/** One section on the overview: a big lead story and four compact ones. */
-function SectionBlock({ id, feed, newsLoaded, goTo, ...row }: RowProps & { id: SectionId; feed?: SectionFeed; newsLoaded: boolean; goTo: (t: Tab) => void }) {
+/** One section on the overview: a big lead story and four compact ones (for Football, headlines and transfers take turns). */
+function SectionBlock({
+  id,
+  feed,
+  transfers,
+  newsLoaded,
+  goTo,
+  ...row
+}: RowProps & { id: SectionId; feed?: SectionFeed; transfers: TransfersResponse | null; newsLoaded: boolean; goTo: (t: Tab, anchor?: string) => void }) {
   const open = useOpenReader();
   const meta = SECTION_META[id];
   const shown = useMemo(() => {
+    if (id === "football") return overviewFootball(feed?.items ?? [], transfers);
+    if (id === "gaming") return overviewGaming(feed?.items ?? []);
     const { lead, rest } = splitLead(mixedTop(feed?.items ?? [], 8));
     return lead ? [lead, ...rest.slice(0, 4)] : [];
-  }, [feed]);
+  }, [id, feed, transfers]);
   const count = feed?.items.length ?? 0;
 
   return (
@@ -687,9 +738,13 @@ function SectionBlock({ id, feed, newsLoaded, goTo, ...row }: RowProps & { id: S
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-5">
           <LeadCard item={shown[0]} index={0} onOpen={() => open(shown, 0)} saved={row.isSaved(shown[0].id)} now={row.now} onToggleSave={row.onToggleSave} />
           <div className="grid content-start gap-3 lg:grid-rows-4 lg:content-stretch">
-            {shown.slice(1).map((it, i) => (
-              <RowCard key={it.id} item={it} index={i + 1} onOpen={() => open(shown, i + 1)} saved={row.isSaved(it.id)} now={row.now} onToggleSave={row.onToggleSave} />
-            ))}
+            {shown.slice(1).map((it, i) =>
+              showsAsPost(it, transfers) ? (
+                <PostCard key={it.id} item={it} list={shown} index={i + 1} saved={row.isSaved(it.id)} now={row.now} onToggleSave={row.onToggleSave} />
+              ) : (
+                <RowCard key={it.id} item={it} index={i + 1} onOpen={() => open(shown, i + 1)} saved={row.isSaved(it.id)} now={row.now} onToggleSave={row.onToggleSave} />
+              ),
+            )}
           </div>
         </div>
       ) : (
@@ -710,6 +765,7 @@ function SectionView({
   markets,
   errors,
   updatedAt,
+  refreshTick,
   ...row
 }: RowProps & {
   id: SectionId;
@@ -719,14 +775,65 @@ function SectionView({
   markets: MarketsResponse | null;
   errors: Partial<Record<string, string>>;
   updatedAt: number | null;
+  refreshTick: number;
 }) {
   const open = useOpenReader();
   const meta = SECTION_META[id];
   const [visible, setVisible] = useState(STEP);
   const [batchStart, setBatchStart] = useState(0);
+  const [comp, setComp] = useState("all");
   const { lead, rest } = useMemo(() => splitLead(feed?.items ?? []), [feed]);
   const tiles = rest.slice(0, visible);
   const context = lead ? [lead, ...tiles] : tiles;
+
+  // The trusted-sources blocks for this tab (each only asked for on its own tab).
+  const transfers = useSocial<TransfersResponse>(id === "football" ? "/api/transfers" : null, refreshTick);
+  const builders = useSocial<BuildersResponse>(id === "ai" ? "/api/builders" : null, refreshTick);
+  const games = useSocial<GamesResponse>(id === "gaming" ? "/api/games" : null, refreshTick);
+  const trusted = useSocial<TrustedResponse>(id === "banking" || id === "world" ? `/api/trusted?section=${id}` : null, refreshTick);
+  // The world map also places Reuters', The Economist's and Bellingcat's stories.
+  const mapItems = useMemo(() => [...(feed?.items ?? NO_ITEMS), ...(id === "world" ? (trusted.data?.trusted ?? []) : [])], [feed, id, trusted.data]);
+  const compName = COMPETITIONS.find((c) => c.id === comp)?.name;
+
+  const stories = !newsLoaded ? (
+    <>
+      <LeadSkeleton horizontal />
+      <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {[0, 1, 2, 3, 4, 5].map((i) => (
+          <TileSkeleton key={i} />
+        ))}
+      </div>
+    </>
+  ) : lead ? (
+    <>
+      <LeadCard item={lead} horizontal index={0} onOpen={() => open(context, 0)} saved={row.isSaved(lead.id)} now={row.now} onToggleSave={row.onToggleSave} />
+      <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {tiles.map((it, i) => (
+          <TileCard
+            key={it.id}
+            item={it}
+            index={Math.max(0, i - batchStart) + (batchStart ? 0 : 1)}
+            onOpen={() => open(context, i + 1)}
+            saved={row.isSaved(it.id)}
+            now={row.now}
+            onToggleSave={row.onToggleSave}
+          />
+        ))}
+      </div>
+      {rest.length > visible ? (
+        <ShowMore
+          remaining={rest.length - visible}
+          step={STEP}
+          onClick={() => {
+            setBatchStart(visible);
+            setVisible((v) => v + STEP);
+          }}
+        />
+      ) : null}
+    </>
+  ) : (
+    <Unreachable />
+  );
 
   return (
     <div style={accentStyle(id)}>
@@ -738,7 +845,7 @@ function SectionView({
         <p className="mt-4 max-w-2xl text-[16px] leading-relaxed text-muted sm:text-[17px]">{BLURB[id]}</p>
       </header>
 
-      {id === "world" ? <NewsMap items={feed?.items ?? NO_ITEMS} now={row.now} loaded={newsLoaded} showMarkets={false} className="mb-10" /> : null}
+      {id === "world" ? <NewsMap items={mapItems} now={row.now} loaded={newsLoaded} showMarkets={false} className="mb-10" /> : null}
 
       {id === "banking" ? (
         <section data-zone="markets" className="mb-10" aria-label="Market indexes">
@@ -747,65 +854,91 @@ function SectionView({
       ) : null}
 
       {id === "football" ? (
-        <section data-zone="scores" className="mb-12 rounded-[22px] border border-line bg-surface/70 p-4 sm:p-6" aria-labelledby="scores-panel-heading">
-          <h2 id="scores-panel-heading" className="mb-4 font-display text-[20px] font-semibold tracking-tight">
-            Scores &amp; fixtures
-          </h2>
-          <ScoresPanel data={scores} now={row.now} error={errors.scores} />
-        </section>
+        <>
+          {/* Live now and Big matches, then the news (headlines and transfers), then the long lists (same competition filter). */}
+          <section data-zone="scores" className="mb-12 rounded-[22px] border border-line bg-surface/70 p-4 sm:p-6" aria-labelledby="scores-panel-heading">
+            <h2 id="scores-panel-heading" className="mb-4 font-display text-[20px] font-semibold tracking-tight">
+              Scores &amp; fixtures
+            </h2>
+            <ScoresPanel
+              data={scores}
+              now={row.now}
+              error={errors.scores}
+              only={["live", "big"]}
+              comp={comp}
+              onComp={setComp}
+              emptyText={`No ${compName ? `${compName} ` : ""}matches live or between top clubs right now. All fixtures and results are further down, after the news.`}
+            />
+          </section>
+          <FootballNews
+            news={feed?.items ?? NO_ITEMS}
+            newsLoaded={newsLoaded}
+            transfers={transfers.data}
+            transfersError={transfers.error}
+            now={row.now}
+            isSaved={row.isSaved}
+            onToggleSave={row.onToggleSave}
+          />
+          <section data-zone="fixtures" className="mb-12 rounded-[22px] border border-line bg-surface/70 p-4 sm:p-6" aria-labelledby="fixtures-panel-heading">
+            <h2 id="fixtures-panel-heading" className="mb-4 flex flex-wrap items-baseline gap-x-3 font-display text-[20px] font-semibold tracking-tight">
+              Fixtures &amp; results
+              {compName ? <span className="font-sans text-[13px] font-medium tracking-normal text-muted">{compName} only (change it under Scores &amp; fixtures)</span> : null}
+            </h2>
+            <ScoresPanel data={scores} now={row.now} error={errors.scores} only={["upcoming", "results"]} comp={comp} onComp={setComp} filter={false} />
+          </section>
+        </>
       ) : null}
 
       {/* League tables and leaders; they reload (from Pulse's 30-minute copy) whenever the page refreshes. */}
       {id === "football" ? <Leagues refreshKey={updatedAt} /> : null}
 
-      <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_230px]">
-        <section data-zone="stories" className="min-w-0" aria-label={`${meta.label} stories`}>
-          {!newsLoaded ? (
-            <>
-              <LeadSkeleton horizontal />
-              <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                {[0, 1, 2, 3, 4, 5].map((i) => (
-                  <TileSkeleton key={i} />
-                ))}
-              </div>
-            </>
-          ) : lead ? (
-            <>
-              <LeadCard item={lead} horizontal index={0} onOpen={() => open(context, 0)} saved={row.isSaved(lead.id)} now={row.now} onToggleSave={row.onToggleSave} />
-              <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                {tiles.map((it, i) => (
-                  <TileCard
-                    key={it.id}
-                    item={it}
-                    index={Math.max(0, i - batchStart) + (batchStart ? 0 : 1)}
-                    onOpen={() => open(context, i + 1)}
-                    saved={row.isSaved(it.id)}
-                    now={row.now}
-                    onToggleSave={row.onToggleSave}
-                  />
-                ))}
-              </div>
-              {rest.length > visible ? (
-                <ShowMore
-                  remaining={rest.length - visible}
-                  step={STEP}
-                  onClick={() => {
-                    setBatchStart(visible);
-                    setVisible((v) => v + STEP);
-                  }}
-                />
-              ) : null}
-            </>
-          ) : (
-            <Unreachable />
-          )}
-        </section>
+      {id === "banking" || id === "world" ? (
+        <TrustedBlocks section={id} data={trusted.data} error={trusted.error} now={row.now} isSaved={row.isSaved} onToggleSave={row.onToggleSave} />
+      ) : null}
 
-        <aside data-zone="sources" className="space-y-4 lg:sticky lg:top-40 lg:self-start">
+      {/* Football's stories are in its news block above, so it only has the prayer times and sources here, side by side. */}
+      <div className={id === "football" ? "" : "grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_230px]"}>
+        {id === "football" ? null : id === "gaming" ? (
+          <div className="min-w-0">
+            <GamingView
+              news={feed?.items ?? NO_ITEMS}
+              newsLoaded={newsLoaded}
+              games={games.data}
+              gamesError={games.error}
+              now={row.now}
+              isSaved={row.isSaved}
+              onToggleSave={row.onToggleSave}
+            />
+          </div>
+        ) : id === "ai" ? (
+          <div className="min-w-0">
+            <BuildersView
+              data={builders.data}
+              error={builders.error}
+              now={row.now}
+              news={feed?.items ?? NO_ITEMS}
+              newsLoaded={newsLoaded}
+              isSaved={row.isSaved}
+              onToggleSave={row.onToggleSave}
+            />
+          </div>
+        ) : (
+          <section data-zone="stories" className="min-w-0" aria-label={`${meta.label} stories`}>
+            {id === "banking" || id === "world" ? (
+              <h2 className="mb-5 flex items-center gap-2.5 font-display text-[19px] font-semibold tracking-tight sm:text-[21px]">
+                <span className="neon-dot size-2" aria-hidden />
+                Latest stories
+              </h2>
+            ) : null}
+            {stories}
+          </section>
+        )}
+
+        <aside data-zone="sources" className={id === "football" ? "grid items-start gap-4 md:grid-cols-2" : "space-y-4 lg:sticky lg:top-40 lg:self-start"}>
           <PrayerTimes />
           {feed ? (
             <div className="rounded-[18px] border border-line bg-surface/80 p-5">
-              <h2 className="mb-3 text-[12px] font-semibold uppercase tracking-[0.16em] text-muted">Sources</h2>
+              <h2 className="mb-3 text-[12px] font-semibold uppercase tracking-[0.16em] text-muted">{id === "ai" ? "News sources" : "Sources"}</h2>
               <ul className="space-y-2.5 text-[14px]">
                 {feed.sources.map((s) => (
                   <li key={s.id}>

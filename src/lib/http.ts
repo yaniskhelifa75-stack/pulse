@@ -2,6 +2,7 @@
 // a cap on how many downloads run at once, and one retry if the network hiccups (feeds only).
 
 import { isApiOnly } from "./linkKinds";
+import { checkRobots } from "./robots";
 
 const UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36 Pulse/0.1";
@@ -91,7 +92,8 @@ async function checkPublicHost(host: string): Promise<void> {
 
 /**
  * Fetches a page anyone could have asked for, following up to 5 redirects by hand so that every hop is
- * checked: `check` must accept it and its name must point to a public address.
+ * checked: `check` must accept it, its name must point to a public address, and the site's robots.txt must
+ * allow it (robots.ts).
  */
 async function guardedFetch(start: string, check: (u: string) => URL | null, signal: AbortSignal): Promise<Response> {
   let current = check(start);
@@ -100,6 +102,7 @@ async function guardedFetch(start: string, check: (u: string) => URL | null, sig
     // The Guardian is read only through its API (src/lib/guardian.ts), never as web pages, even after a redirect.
     if (isApiOnly(current)) throw new RefusedUrlError("read through its API only");
     await checkPublicHost(current.hostname);
+    await checkRobots(current, checkPublicHost);
     const res = await fetch(current, {
       headers: { "User-Agent": UA, Accept: "text/html,application/xhtml+xml", "Accept-Language": "en-GB,en;q=0.9" },
       redirect: "manual",

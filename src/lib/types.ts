@@ -2,6 +2,12 @@
 
 export type SectionId = "football" | "ai" | "banking" | "world" | "gaming";
 
+/** The games the Gaming tab follows (see GAMES in src/lib/sources.ts). */
+export type GameId = "gta6" | "r6";
+
+/** Who a Gaming story comes from: players and fan sites, the game's makers, or the big gaming sites. */
+export type GameVoice = "community" | "official" | "press";
+
 export interface NewsItem {
   id: string;
   title: string;
@@ -12,6 +18,55 @@ export interface NewsItem {
   publishedAt: string | null;
   summary?: string;
   image?: string;
+
+  // ---------- only for things that aren't plain articles (trusted social sources, builder finds) ----------
+
+  /** What it is: a social post, a video, a podcast episode, a GitHub repo or a software release. */
+  kind?: ItemKind;
+  /** The full text when Pulse already has it (a post, release notes, an episode's description), as plain text. */
+  body?: string;
+  /** Links for the reader's footer, e.g. "Open on Telegram" and "Open on X". */
+  links?: ItemLink[];
+  /** The account behind a post, e.g. "@david-ornstein.bsky.social". */
+  handle?: string;
+  /** Where a transfer story has got to (Transfers tracker). */
+  stage?: TransferStage;
+  /** Clubs named in a transfer story. */
+  clubs?: string[];
+  /** A YouTube video's id, for the player in the reader. */
+  videoId?: string;
+  /** A podcast episode's audio file. */
+  audio?: string;
+  /** A GitHub repository's details. */
+  repo?: RepoInfo;
+  /** A small label, e.g. a resource's category ("Mods") or "Show HN". */
+  tag?: string;
+  /** Which followed game a Gaming story is about. */
+  game?: GameId;
+  /** Who it comes from (Gaming): the community comes first on the tab. */
+  voice?: GameVoice;
+}
+
+/**
+ * Where a transfer story has got to, in Fabrizio Romano's own words (see src/lib/social/stages.ts), from first
+ * interest to "Official". "off" = the deal collapsed; "rumour" = BBC Sport's gossip column.
+ */
+export type TransferStage = "interest" | "talks" | "bid" | "advanced" | "agreement" | "herewego" | "final" | "official" | "off" | "rumour";
+
+export type ItemKind = "post" | "video" | "podcast" | "repo" | "release";
+
+export interface ItemLink {
+  label: string;
+  url: string;
+}
+
+export interface RepoInfo {
+  /** "owner/name" */
+  fullName: string;
+  stars?: number;
+  language?: string;
+  createdAt?: string;
+  topics?: string[];
 }
 
 export interface SourceStatus {
@@ -23,6 +78,74 @@ export interface SourceStatus {
   error?: string;
   /** What to do about it, in plain words, when it's something you can fix (like a missing key). */
   hint?: string;
+}
+
+/** A trusted source's status, with when its newest item is from and why Pulse trusts it. */
+export interface FeedSourceStatus extends SourceStatus {
+  /** ISO date of its newest item. */
+  newest?: string | null;
+  /** One line on why it's worth trusting. */
+  why?: string;
+  /** A short, neutral note on its point of view, where that matters. */
+  leaning?: string;
+  /** Shown from cached items because the source didn't answer just now. */
+  stale?: boolean;
+  /** How many items the source gave, before filtering (`count` is how many are shown). */
+  fetched?: number;
+}
+
+/** A topic that's trending on Bluesky right now. */
+export interface TrendTopic {
+  name: string;
+  description?: string;
+  url: string;
+  posts?: number;
+  /** "hot", "trending" or "cooling" */
+  status?: string;
+  category?: string;
+}
+
+/** The Transfers tracker on the Football tab (and the strip on the overview). */
+export interface TransfersResponse {
+  fetchedAt: string;
+  /** Transfer stories from every source, newest first, each with its stage and the clubs it names. */
+  items: NewsItem[];
+  /** The Here We Go Podcast's latest episodes. */
+  podcast: NewsItem[];
+  /** Popular posts on Bluesky's Premier League feed. */
+  trending: NewsItem[];
+  /** Shown instead of `trending` if that feed can't be read without signing in. */
+  topics: TrendTopic[];
+  sources: FeedSourceStatus[];
+}
+
+/** The AI tab's builder blocks. */
+export interface BuildersResponse {
+  fetchedAt: string;
+  /** What the community built and released: "I built..." posts on Bluesky, dev.to write-ups, Product Hunt launches, new open models. */
+  builtPosts: NewsItem[];
+  devto: NewsItem[];
+  productHunt: NewsItem[];
+  models: NewsItem[];
+  github: NewsItem[];
+  skills: NewsItem[];
+  releases: NewsItem[];
+  showHn: NewsItem[];
+  simon: NewsItem[];
+  latent: NewsItem[];
+  sources: FeedSourceStatus[];
+}
+
+/** "From people you trust" and "Trending on Bluesky" for Banking & Markets or World & Politics. */
+export interface TrustedResponse {
+  fetchedAt: string;
+  section: "banking" | "world";
+  trusted: NewsItem[];
+  trending: NewsItem[];
+  topics: TrendTopic[];
+  /** The Bluesky feed the trending posts come from. */
+  trendingFeed: { name: string; url: string };
+  sources: FeedSourceStatus[];
 }
 
 export interface SectionFeed {
@@ -54,6 +177,7 @@ export type UnavailableReason =
   | "discussion" // a discussion thread (Hacker News)
   | "unsupported" // not a web article (a social media post, a PDF...)
   | "needskey" // read through an API that needs a key Pulse doesn't have yet (The Guardian)
+  | "limited" // the API's free allowance is used up for now (GitHub, 60 calls an hour without a key)
   | "notext" // the page has no article text
   | "failed"; // couldn't load it just now (try again)
 
@@ -223,6 +347,8 @@ export interface TableRow {
   rank: number;
   teamId: string;
   team: string;
+  /** ESPN's full name, e.g. "Manchester United" when `team` is "Man Utd". */
+  fullName?: string;
   logo?: string;
   played: number;
   won: number;
@@ -311,4 +437,63 @@ export interface PrayerResponse {
   tomorrowFajr?: PrayerTime;
   /** Set when the London Unified timetable couldn't be reached and calculated times are shown instead. */
   warning?: string;
+}
+
+/** A game on RAWG's release lists (Gaming tab, "New releases"). */
+export interface GameRelease {
+  id: string;
+  name: string;
+  /** Release date, "YYYY-MM-DD". */
+  released: string;
+  image?: string;
+  /** "PC", "PlayStation", "Xbox", "Nintendo"... */
+  platforms: string[];
+  url: string;
+  metacritic?: number;
+}
+
+/** The Gaming tab's extras: what people post about each game, and new and upcoming releases. */
+export interface GamesResponse {
+  fetchedAt: string;
+  /** The most-liked recent Bluesky posts about each game. */
+  people: Record<GameId, NewsItem[]>;
+  releases: {
+    /** False until RAWG_API_KEY is set. */
+    configured: boolean;
+    /** Out in the last three weeks, most popular first. */
+    outNow: GameRelease[];
+    /** Out in the next three months, most anticipated first. */
+    comingSoon: GameRelease[];
+    /** GTA 6's release date on RAWG (for the countdown), if known. */
+    gta6?: string;
+    /** Why the list is missing, in plain words. */
+    hint?: string;
+  };
+  sources: FeedSourceStatus[];
+}
+
+/** One day's forecast for London. Temperatures in °C, rain as the highest chance in the day (%). */
+export interface WeatherDay {
+  high: number;
+  low: number;
+  rain: number;
+  /** WMO weather code (see src/lib/weatherCodes.ts). */
+  code: number;
+}
+
+/** London's weather for the main page, from Open-Meteo (see src/lib/weather.ts). */
+export interface WeatherResponse {
+  fetchedAt: string;
+  now: {
+    temp: number;
+    feels: number;
+    code: number;
+    isDay: boolean;
+    /** Wind speed in mph. */
+    wind: number;
+  };
+  today: WeatherDay;
+  tomorrow?: WeatherDay;
+  /** Hour by hour from the start of today to the end of tomorrow (London time). */
+  hours: { at: string; temp: number; rain: number; code: number }[];
 }

@@ -2,7 +2,8 @@
 
 import type { NewsItem } from "./types";
 
-function newest(a: NewsItem, b: NewsItem): number {
+/** Sort order: newest first (stories without a date last). */
+export function newest(a: NewsItem, b: NewsItem): number {
   return (b.publishedAt ? Date.parse(b.publishedAt) : 0) - (a.publishedAt ? Date.parse(a.publishedAt) : 0);
 }
 
@@ -85,15 +86,70 @@ export function hashString(s: string): number {
   return Math.abs(h);
 }
 
+/** Sites' names in sentences like "For The Athletic subscribers" or "Read on Reuters". */
+const SITE_NAMES: [string, string][] = [
+  ["nytimes.com/athletic", "The Athletic"],
+  ["nytimes.com", "The New York Times"],
+  ["bloomberg.com", "Bloomberg"],
+  ["reuters.com", "Reuters"],
+  ["reut.rs", "Reuters"],
+  ["ft.com", "FT"],
+  ["wsj.com", "WSJ"],
+  ["economist.com", "The Economist"],
+  ["theguardian.com", "The Guardian"],
+  ["bbc.co.uk", "BBC"],
+  ["bbc.com", "BBC"],
+  ["apnews.com", "AP"],
+  ["bellingcat.com", "Bellingcat"],
+  ["github.com", "GitHub"],
+  ["youtube.com", "YouTube"],
+  ["t.me", "Telegram"],
+  ["bsky.app", "Bluesky"],
+  ["x.com", "X"],
+];
+
+/** "https://www.nytimes.com/athletic/123/..." -> "The Athletic"; unknown sites by their address ("propublica.org"). */
+export function siteName(link: string): string {
+  try {
+    const u = new URL(link);
+    const host = u.hostname.replace(/^www\./, "");
+    const where = `${host}${u.pathname}`;
+    const hit = SITE_NAMES.find(([site]) => {
+      if (where === site || where.startsWith(`${site}/`)) return true;
+      return !site.includes("/") && host.endsWith(`.${site}`); // e.g. "edition.bbc.com"
+    });
+    return hit?.[1] ?? host;
+  } catch {
+    return "the site";
+  }
+}
+
+/**
+ * Whether the reader looks the item's link up through /api/article: articles, GitHub repositories (their README)
+ * and posts that link to a story. Not videos, podcasts, release notes or posts on their own (their text came with them).
+ */
+export function readsArticle(item: NewsItem): boolean {
+  if (!item.kind || item.kind === "repo") return true;
+  if (item.kind !== "post") return false;
+  try {
+    const host = new URL(item.link).hostname.replace(/^www\./, "");
+    return !["t.me", "bsky.app", "x.com", "twitter.com"].includes(host);
+  } catch {
+    return false;
+  }
+}
+
 /** Where the "Read on ..." button goes, in words. */
 export function readOnLabel(item: NewsItem): string {
   try {
     const host = new URL(item.link).hostname.replace(/^www\./, "");
     // Hacker News items link straight to the article, which lives on another site.
-    if (item.source === "Hacker News" && host !== "news.ycombinator.com") return host;
+    if ((item.source === "Hacker News" || item.source === "Show HN") && host !== "news.ycombinator.com") return host;
   } catch {
     // keep the source name
   }
+  // A post that links to a story: name the story's site ("The Athletic"), not the person who posted it.
+  if (item.kind === "post" && readsArticle(item)) return siteName(item.link);
   return item.source;
 }
 
@@ -106,6 +162,8 @@ const PUBLISHERS: Record<string, string> = {
   "CNBC Earnings": "CNBC",
   "BBC World": "BBC",
   "BBC Sport": "BBC Sport",
+  "BBC Sport gossip": "BBC Sport",
+  "FT Alphaville": "FT",
 };
 
 export function publisherName(item: NewsItem): string {

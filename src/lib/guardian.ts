@@ -2,9 +2,10 @@
 // developer key in GUARDIAN_API_KEY. That key is for personal, non-commercial use, allows 500 calls a day and
 // includes each article's text, which Pulse may show inside the app.
 // Pulse never downloads theguardian.com web pages (its robots.txt asks AI crawlers not to): only the API.
-// To stay well inside 500 calls a day, the list of stories is kept for 10 minutes (at most 144 calls in a whole
-// day, even with Pulse open all day) and is not re-fetched by the Refresh button; each article is kept for 6 hours,
-// and articles that came with the list need no extra call at all.
+// To stay well inside 500 calls a day, the World list is kept for 10 minutes (at most 144 calls in a whole day, even
+// with Pulse open all day) and the Transfers tracker's transfer-window list for 15 minutes (at most 96 more); neither
+// is re-fetched by the Refresh button. Each article is kept for 6 hours, and articles that came with a list need no
+// extra call at all.
 
 import { rememberFeedBody } from "./feedBodies";
 import { decodeEntities } from "./text";
@@ -116,6 +117,23 @@ export async function guardianList(section: string, source: string, pulseSection
   const { status, body } = await call<{ response?: { status?: string; results?: GuardianContent[] } }>(
     "search",
     { section, "order-by": "newest", "page-size": String(LIST_SIZE), "show-fields": "trailText,thumbnail,body,byline" },
+    key,
+    fetcher,
+  );
+  const results = body?.response?.results;
+  if (status !== 200 || body?.response?.status !== "ok" || !Array.isArray(results)) throw new Error(`The Guardian API answered ${status}`);
+  return results.map((c) => guardianItem(c, source, pulseSection)).filter((it): it is NewsItem => it !== null);
+}
+
+/**
+ * The newest stories with one of The Guardian's tags (e.g. "football/transfer-window", the Transfers tracker), with
+ * their text. Same as the tag's RSS feed, but through the API, so theguardian.com itself is never downloaded.
+ */
+export async function guardianTagList(tag: string, source: string, pulseSection: SectionId, key = guardianKey(), fetcher?: Fetcher): Promise<NewsItem[]> {
+  if (!key) throw new GuardianKeyError("GUARDIAN_API_KEY is not set", NO_KEY_HINT);
+  const { status, body } = await call<{ response?: { status?: string; results?: GuardianContent[] } }>(
+    "search",
+    { tag, "order-by": "newest", "page-size": String(LIST_SIZE), "show-fields": "trailText,thumbnail,body,byline" },
     key,
     fetcher,
   );

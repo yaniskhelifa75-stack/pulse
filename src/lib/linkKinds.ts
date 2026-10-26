@@ -7,26 +7,49 @@ export type LinkKind = "article" | "paywall" | "blocked" | "video" | "live" | "d
 /** Sites whose stories are for subscribers (The Verge marks its stories subscriber-only). */
 const PAYWALL = ["ft.com", "nytimes.com", "wsj.com", "bloomberg.com", "economist.com", "theverge.com"];
 /**
- * Sites that don't let apps read their pages. Reuters isn't a Pulse source any more, but bookmarks saved
- * from it (its links came through Google News) still show the note.
+ * Sites that don't let apps read their pages. Reuters is shown through its own Bluesky posts (their links use
+ * its reut.rs short links); old bookmarks from its Google News links still show the note too.
  */
-const BLOCKED = ["news.google.com", "reuters.com"];
+const BLOCKED = ["news.google.com", "reuters.com", "reut.rs"];
 /**
  * Sites Pulse reads only through their official API, never by downloading their web pages:
- * The Guardian (its robots.txt asks AI crawlers not to read its pages; see src/lib/guardian.ts).
+ * The Guardian (its robots.txt asks AI crawlers not to read its pages; see src/lib/guardian.ts) and
+ * GitHub (repositories' READMEs; see src/lib/social/github.ts).
  */
-const API_ONLY = ["theguardian.com", "guardian.co.uk"];
+const API_ONLY: { site: string; api: ApiReader }[] = [
+  { site: "theguardian.com", api: "guardian" },
+  { site: "guardian.co.uk", api: "guardian" },
+  { site: "github.com", api: "github" },
+];
 const VIDEO_SITES = ["youtube.com", "youtu.be", "vimeo.com"];
-const UNSUPPORTED = ["x.com", "twitter.com"];
+/** Social posts (and Telegram's preview pages): the post's text comes with it, so these are never downloaded. */
+const UNSUPPORTED = ["x.com", "twitter.com", "t.me", "bsky.app"];
+
+export type ApiReader = "guardian" | "github";
 
 function onSite(host: string, sites: string[]): boolean {
   return sites.some((s) => host === s || host.endsWith(`.${s}`));
 }
 
-/** True for The Guardian's links: they're read through its API, and their pages are never downloaded. */
-export function isApiOnly(raw: string | URL): boolean {
+/** Which official API reads this link ("guardian" or "github"), or null for an ordinary web page. */
+export function apiReader(raw: string | URL): ApiReader | null {
   try {
-    return onSite(new URL(raw).hostname.toLowerCase().replace(/\.$/, ""), API_ONLY);
+    const host = new URL(raw).hostname.toLowerCase().replace(/\.$/, "");
+    return API_ONLY.find((a) => onSite(host, [a.site]))?.api ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** True for The Guardian's and GitHub's links: they're read through their APIs, and their pages are never downloaded. */
+export function isApiOnly(raw: string | URL): boolean {
+  return apiReader(raw) !== null;
+}
+
+/** True for a link to a social post (Telegram, Bluesky, X): there's no article behind it to read. */
+export function isSocialLink(raw: string): boolean {
+  try {
+    return onSite(new URL(raw).hostname.toLowerCase().replace(/^www\./, ""), UNSUPPORTED);
   } catch {
     return false;
   }

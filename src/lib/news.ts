@@ -6,9 +6,11 @@ import { cached } from "./cache";
 import { rememberFeedBody } from "./feedBodies";
 import { GuardianKeyError, guardianList } from "./guardian";
 import { errorMessage, fetchJson, fetchText } from "./http";
-import { SECTIONS, type SectionDef, type SourceDef } from "./sources";
+import { telegramPosts } from "./social/telegram";
+import { telegramItem } from "./social/trustedItems";
+import { GAMES, SECTIONS, type SectionDef, type SourceDef } from "./sources";
 import { decodeEntities } from "./text";
-import type { NewsItem, NewsResponse, SectionFeed, SourceStatus } from "./types";
+import type { GameId, NewsItem, NewsResponse, SectionFeed, SourceStatus } from "./types";
 
 const PER_SOURCE = 15;
 const PER_SECTION = 45;
@@ -109,6 +111,11 @@ function trimFeed(xml: string, maxItems = 30): string {
 
 // ---------- one loader per kind of source ----------
 
+/** Which of `games` a headline names (the first one), if any. */
+function gameIn(title: string, games: GameId[]): GameId | undefined {
+  return games.find((g) => GAMES[g].match.test(title));
+}
+
 async function loadRss(src: SourceDef & { kind: "rss" }, section: SectionDef["id"]): Promise<NewsItem[]> {
   const xml = trimFeed(await fetchText(src.url));
   const feed = await parser.parseString(xml);
@@ -118,6 +125,9 @@ async function loadRss(src: SourceDef & { kind: "rss" }, section: SectionDef["id
     let title = it.title ? stripHtml(it.title) : "";
     if (!link || !title) continue;
     if (src.stripSuffix && title.endsWith(src.stripSuffix)) title = title.slice(0, -src.stripSuffix.length).trim();
+    // Gaming: only stories about the followed games (a general site's other stories, GTA Online on a GTA site...).
+    const game = src.game ?? (src.keepGames ? gameIn(title, src.keepGames) : undefined);
+    if (src.keepGames && !game) continue;
     if (FULL_TEXT_FEEDS.has(src.id)) rememberFeedBody(link, title, it["content:encoded"] || it["dc:content"]);
     items.push({
       id: link,
@@ -128,6 +138,8 @@ async function loadRss(src: SourceDef & { kind: "rss" }, section: SectionDef["id
       publishedAt: toIso(it.isoDate ?? it.pubDate),
       summary: clip(it.contentSnippet ?? it.summary ?? it.description),
       image: safeLink(imageFor(it)) ?? undefined,
+      ...(game ? { game } : {}),
+      ...(src.voice ? { voice: src.voice } : {}),
     });
   }
   return newestFirst(items).slice(0, PER_SOURCE);
@@ -209,6 +221,20 @@ async function loadHn(src: SourceDef & { kind: "hn" }, section: SectionDef["id"]
   return items.slice(0, PER_SOURCE);
 }
 
+/** A bare "starting XI" or "line-ups" post (the picture of the team sheet isn't kept; each match's page has the line-ups). */
+function lineupOnly(text: string): boolean {
+  return text.length < 90 && /\b(starting (xi|11|line-?up)|line-?ups?)\b/i.test(text);
+}
+
+/** A Telegram channel's newest posts (Fabrizio Romano's), as news. Only the newest page is asked for. */
+async function loadTelegram(src: SourceDef & { kind: "telegram" }, section: SectionDef["id"]): Promise<NewsItem[]> {
+  const { posts } = await telegramPosts(src.channel, src.xHandle, 0);
+  return posts
+    .filter((p) => !lineupOnly(p.text))
+    .map((p) => telegramItem(p, src.name, section, src.xHandle))
+    .slice(0, PER_SOURCE);
+}
+
 function loadSource(src: SourceDef, section: SectionDef["id"]): Promise<NewsItem[]> {
   if (src.kind === "guardian") {
     return cached(`guardian:list:${src.guardianSection}`, GUARDIAN_TTL, () => guardianList(src.guardianSection, src.name, section));
@@ -221,6 +247,8 @@ function loadSource(src: SourceDef, section: SectionDef["id"]): Promise<NewsItem
         return loadEspnNews(src, section);
       case "hn":
         return loadHn(src, section);
+      case "telegram":
+        return loadTelegram(src, section);
     }
   });
 }
@@ -251,11 +279,24 @@ function dedupe(items: NewsItem[]): NewsItem[] {
   });
 }
 
-/** Prefer items from the last 3 days (falls back to everything if a section is quiet), newest first. */
-function keepRecent(sorted: NewsItem[], max: number): NewsItem[] {
-  const recent = sorted.filter((it) => !it.publishedAt || Date.now() - Date.parse(it.publishedAt) < 3 * 86_400_000);
+/** Prefer items from the last `days` days (falls back to everything if a section is quiet), newest first. */
+function keepRecent(sorted: NewsItem[], max: number, days = 3): NewsItem[] {
+  const recent = sorted.filter((it) => !it.publishedAt || Date.now() - Date.parse(it.publishedAt) < days * 86_400_000);
   const pool = recent.length >= 12 ? recent : sorted;
   return newestFirst(pool).slice(0, max);
+}
+
+/**
+ * keepRecent for each game on its own, so a quieter game (Siege) keeps its stories next to a busy one (GTA 6).
+ * Nothing older than 90 days.
+ */
+function keepRecentPerGame(sorted: NewsItem[], max: number, days?: number): NewsItem[] {
+  const groups = new Map<string, NewsItem[]>();
+  for (const it of sorted) {
+    if (it.publishedAt && Date.now() - Date.parse(it.publishedAt) > 90 * 86_400_000) continue;
+    groups.set(it.game ?? "", [...(groups.get(it.game ?? "") ?? []), it]);
+  }
+  return newestFirst([...groups.values()].flatMap((g) => keepRecent(g, max, days))).slice(0, max);
 }
 
 async function loadSection(section: SectionDef): Promise<SectionFeed> {
@@ -272,7 +313,9 @@ async function loadSection(section: SectionDef): Promise<SectionFeed> {
       sources.push({ id: s.id, name: s.name, homepage: s.homepage, ok: false, count: 0, error: errorMessage(r.reason), ...(hint ? { hint } : {}) });
     }
   });
-  items = keepRecent(dedupe(newestFirst(items)), PER_SECTION).map(tidySummary);
+  const sorted = dedupe(newestFirst(items));
+  const max = section.maxItems ?? PER_SECTION;
+  items = (sorted.some((it) => it.game) ? keepRecentPerGame(sorted, max, section.recentDays) : keepRecent(sorted, max, section.recentDays)).map(tidySummary);
   return { section: section.id, items, sources };
 }
 

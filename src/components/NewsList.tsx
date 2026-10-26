@@ -45,6 +45,31 @@ export function StoryImage({ item, size, className = "" }: { item: NewsItem; siz
   );
 }
 
+/**
+ * A post's own picture (a photo, or a video's still): a thumbnail on post cards, the whole picture in the reader.
+ * Left out if it doesn't load (Telegram's picture links don't last forever, and saved posts keep theirs).
+ * Give it `key={src}` so a new picture starts fresh.
+ */
+export function PostPhoto({ src, frameClassName = "", imgClassName = "" }: { src: string; frameClassName?: string; imgClassName?: string }) {
+  const [state, setState] = useState<"loading" | "ok" | "failed">("loading");
+  if (state === "failed") return null;
+  return (
+    <span aria-hidden className={`block overflow-hidden ${state === "ok" ? "bg-surface-2" : "shimmer"} ${frameClassName}`}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- pictures come from Telegram's and Bluesky's servers */}
+      <img
+        src={src}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        referrerPolicy="no-referrer"
+        onLoad={() => setState("ok")}
+        onError={() => setState("failed")}
+        className={`block transition-opacity duration-300 ${state === "ok" ? "opacity-100" : "opacity-0"} ${imgClassName}`}
+      />
+    </span>
+  );
+}
+
 export function NeonTile({ item, size, className = "" }: { item: NewsItem; size: ImgSize; className?: string }) {
   const h = hashString(item.source);
   const letter = sourceInitial(item.source);

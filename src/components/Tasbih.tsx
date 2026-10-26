@@ -5,12 +5,13 @@
 //   towards the target; reaching it gives a short buzz on phones that support it (Android; iPhones don't allow it)
 //   and the next round starts.
 // - Reset needs two taps, so a stray tap can't wipe the count.
-// - The count is shared with the other counter on the page and kept in this browser (src/lib/tasbih.ts).
-// - Full size on the Athkar tab, a smaller one on the overview, and a tiny one-tap button above the date (TasbihMini).
+// - The count is kept in this browser (src/lib/tasbih.ts), in step across open tabs. It goes back to 0 at Fajr every
+//   day.
+// - On the Athkar tab only.
 
 import { useEffect, useId, useState, type CSSProperties } from "react";
 import { TASBIH_PHRASES, TASBIH_TARGETS, useTasbih } from "@/lib/tasbih";
-import { ArrowRightIcon, ResetIcon } from "./Icons";
+import { ResetIcon } from "./Icons";
 
 const ACCENT = { ["--accent" as string]: "var(--color-prayer)" } as CSSProperties;
 const R = 46;
@@ -24,11 +25,8 @@ function buzz(ms: number): void {
   }
 }
 
-/**
- * The round counter itself: the phrase, the count and "7 / 33" inside a circle whose gold ring fills towards
- * the target. Used at every size: full and compact cards, and the small one above the date.
- */
-function CounterCircle({ size, onPressed }: { size: "full" | "small"; onPressed?: (next: number, target: number) => void }) {
+/** The round counter itself: the phrase, the count and "7 / 33" inside a circle whose gold ring fills towards the target. */
+function CounterCircle({ onPressed }: { onPressed?: (next: number, target: number) => void }) {
   const { phrase, target, count, add } = useTasbih();
   const inRound = target ? count % target : count;
   const reached = target > 0 && count > 0 && inRound === 0; // the press that just completed a round
@@ -46,7 +44,7 @@ function CounterCircle({ size, onPressed }: { size: "full" | "small"; onPressed?
   return (
     <button
       type="button"
-      className={`tasbih-button ${size === "small" ? "tasbih-button--small" : ""}`}
+      className="tasbih-button"
       data-reached={reached || undefined}
       onClick={press}
       aria-label={`Tasbih, ${phrase.en}: ${count}${target ? `, ${shownInRound} of ${target}` : ""}. Press to count one more.`}
@@ -70,48 +68,16 @@ function CounterCircle({ size, onPressed }: { size: "full" | "small"; onPressed?
         <span className="tasbih-count">{count}</span>
         <span className="tasbih-sub">
           {target ? `${shownInRound} / ${target}` : "No limit"}
-          {size === "full" && round > 0 ? ` · round ${round}${reached ? " ✓" : ""}` : ""}
+          {round > 0 ? ` · round ${round}${reached ? " ✓" : ""}` : ""}
         </span>
       </span>
     </button>
   );
 }
 
-/**
- * The small round counter above the date on the overview: the same circle as on the Athkar tab, smaller, with every
- * dhikr shown as a button beside it (under it on a phone). Tap a dhikr to switch to it, tap the circle to count one.
- * The limit is the one set in the Athkar section.
- */
-export function TasbihMini({ className = "" }: { className?: string }) {
-  const { phrase, target, choosePhrase } = useTasbih();
-  return (
-    <div style={ACCENT} className={`flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-5 ${className}`}>
-      <CounterCircle size="small" />
-      <div className="min-w-0 flex-1">
-        <div role="group" aria-label="Dhikr" lang="ar" dir="rtl" className="flex flex-wrap gap-1.5 sm:max-w-[34rem]">
-          {TASBIH_PHRASES.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              className="pill tasbih-phrase-pill tasbih-phrase-pill--mini"
-              aria-pressed={p.id === phrase.id}
-              onClick={() => choosePhrase(p.id)}
-              title={p.en}
-            >
-              {p.ar}
-            </button>
-          ))}
-        </div>
-        <p className="mt-2 text-[12px] text-faint">{target ? `Limit ${target} · change it in Athkar` : "No limit · change it in Athkar"}</p>
-      </div>
-    </div>
-  );
-}
-
-export function Tasbih({ compact = false, onOpenFull }: { compact?: boolean; onOpenFull?: () => void }) {
+export function Tasbih() {
   const headingId = useId();
-  const selectId = useId();
-  const { phrase, target, count, today, reset, choosePhrase, chooseTarget } = useTasbih();
+  const { phrase, target, count, sinceFajr, resetsAt, reset, choosePhrase, chooseTarget } = useTasbih();
   const [said, setSaid] = useState("");
   const [armed, setArmed] = useState(false); // Reset pressed once: press again within 3 seconds
 
@@ -136,7 +102,7 @@ export function Tasbih({ compact = false, onOpenFull }: { compact?: boolean; onO
   };
 
   return (
-    <section style={ACCENT} aria-labelledby={headingId} className={`tasbih-card ${compact ? "tasbih-card--compact" : ""}`}>
+    <section style={ACCENT} aria-labelledby={headingId} className="tasbih-card">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 id={headingId} className="flex items-baseline gap-2.5 font-display text-[20px] font-semibold tracking-tight sm:text-[22px]">
           Tasbih
@@ -145,35 +111,20 @@ export function Tasbih({ compact = false, onOpenFull }: { compact?: boolean; onO
           </span>
         </h2>
         <p className="text-[13px] text-muted">
-          Today <span className="font-semibold tabular-nums text-ink">{today}</span>
+          Since Fajr <span className="font-semibold tabular-nums text-ink">{sinceFajr}</span>
         </p>
       </div>
 
-      {compact ? (
-        <div className="mt-3">
-          <label htmlFor={selectId} className="sr-only">
-            Phrase
-          </label>
-          <select id={selectId} lang="ar" dir="rtl" className="tasbih-select" value={phrase.id} onChange={(e) => choosePhrase(e.target.value)}>
-            {TASBIH_PHRASES.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.ar}
-              </option>
-            ))}
-          </select>
-        </div>
-      ) : (
-        <div role="group" aria-label="Phrase" lang="ar" dir="rtl" className="mt-4 flex flex-wrap gap-2">
-          {TASBIH_PHRASES.map((p) => (
-            <button key={p.id} type="button" className="pill tasbih-phrase-pill" aria-pressed={p.id === phrase.id} onClick={() => choosePhrase(p.id)} title={p.en}>
-              {p.ar}
-            </button>
-          ))}
-        </div>
-      )}
+      <div role="group" aria-label="Phrase" lang="ar" dir="rtl" className="mt-4 flex flex-wrap gap-2">
+        {TASBIH_PHRASES.map((p) => (
+          <button key={p.id} type="button" className="pill tasbih-phrase-pill" aria-pressed={p.id === phrase.id} onClick={() => choosePhrase(p.id)} title={p.en}>
+            {p.ar}
+          </button>
+        ))}
+      </div>
 
       <div className="mt-5 grid place-items-center">
-        <CounterCircle size="full" onPressed={onPressed} />
+        <CounterCircle onPressed={onPressed} />
       </div>
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
@@ -190,12 +141,7 @@ export function Tasbih({ compact = false, onOpenFull }: { compact?: boolean; onO
         </button>
       </div>
 
-      {compact && onOpenFull ? (
-        <button type="button" onClick={onOpenFull} className="mt-4 inline-flex items-center gap-1.5 text-[13.5px] font-medium text-ink hover:text-[var(--accent)]">
-          Open in Athkar
-          <ArrowRightIcon className="size-4" />
-        </button>
-      ) : null}
+      <p className="mt-4 text-[12.5px] text-faint">Every count goes back to 0 at Fajr{resetsAt ? `, next at ${resetsAt}` : ""}.</p>
 
       <p className="sr-only" aria-live="polite">
         {said}

@@ -109,6 +109,7 @@ function loadTable(comp: Competition): Promise<Table> {
           rank: stat("rank"),
           teamId: e.team.id,
           team: e.team.shortDisplayName || e.team.displayName,
+          fullName: e.team.displayName,
           logo: darkCrest(e.team.logos?.[0]?.href),
           played: stat("gamesPlayed"),
           won: stat("wins"),
@@ -277,4 +278,13 @@ export async function topClubIds(): Promise<Set<string>> {
     for (const r of t.value.rows.slice(0, 4)) if (r.played > 0) ids.add(r.teamId);
   }
   return ids;
+}
+
+/**
+ * Every team in the five leagues' tables as [full name, short name], e.g. ["Manchester United", "Man Utd"], for
+ * spotting clubs in transfer news. Uses the same 30-minute copy of the tables as the Leagues section.
+ */
+export async function leagueTeamNames(): Promise<[string, string][]> {
+  const results = await Promise.allSettled(COMPETITIONS.filter((c) => c.topFour).map(loadTable));
+  return results.flatMap((r) => (r.status === "fulfilled" ? r.value.rows.map((row): [string, string] => [row.fullName ?? row.team, row.team]) : []));
 }

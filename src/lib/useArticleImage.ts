@@ -30,8 +30,9 @@ function lookup(link: string): Promise<string | null> {
 
 /** The article's photo when the feed didn't give one; undefined while looking or if there is none. */
 export function useArticleImage(item: NewsItem): string | undefined {
-  // The Guardian's pages are never downloaded (its API gives the picture), so there's nothing to look up.
-  const wanted = !item.image && !isApiOnly(item.link);
+  // The Guardian's and GitHub's pages are never downloaded, and posts, videos, podcasts and releases have no
+  // article page to look in, so there's nothing to look up for those.
+  const wanted = !item.image && !item.kind && !isApiOnly(item.link);
   const [found, setFound] = useState<{ link: string; image: string | null } | null>(null);
 
   useEffect(() => {

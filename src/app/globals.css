@@ -1270,17 +1270,6 @@
     line-height: 1.5;
     padding-block: 0.3rem;
   }
-  .tasbih-select {
-    width: 100%;
-    height: 2.75rem;
-    padding: 0 0.9rem;
-    border-radius: 0.8rem;
-    border: 1px solid var(--color-line-2);
-    background: var(--color-surface-2);
-    color: var(--color-ink);
-    font-family: var(--font-arabic);
-    font-size: 18px;
-  }
   .tasbih-button {
     position: relative;
     display: grid;
@@ -1297,9 +1286,6 @@
     touch-action: manipulation; /* fast repeated taps, no double-tap zoom */
     -webkit-tap-highlight-color: transparent;
     transition: transform 0.12s var(--ease-soft);
-  }
-  .tasbih-card--compact .tasbih-button {
-    width: min(200px, 58vw);
   }
   .tasbih-button:active {
     transform: scale(0.97);
@@ -1344,9 +1330,6 @@
     font-variant-numeric: tabular-nums;
     color: var(--color-ink);
   }
-  .tasbih-card--compact .tasbih-count {
-    font-size: 50px;
-  }
   .tasbih-sub {
     font-size: 13px;
     color: var(--color-muted);
@@ -1356,29 +1339,246 @@
     justify-content: center;
     font-variant-numeric: tabular-nums;
   }
-  /* The small round counter above the date on the overview: the same circle, smaller. */
-  .tasbih-button--small {
-    width: 150px;
-    flex-shrink: 0;
+
+  /* ---------- the weather at the top of the main page (components/Weather.tsx) ----------
+     The weather is drawn behind the whole top of the page (greeting, date, weather, prayer times): drifting clouds
+     when it's cloudy, rain falling when it rains, a warm sun glow, stars at night, snow, fog, and the odd flash in a
+     storm. It fades out at the edges and the bottom. Motion is transform/opacity only; with Reduce motion everything
+     stands still where it rests. The weather line itself sits on a frosted card so it stays easy to read. */
+  .weather-card {
+    width: fit-content;
+    max-width: 100%;
+    border-radius: 18px;
+    border: 1px solid var(--color-line);
+    background: color-mix(in srgb, var(--color-surface) 62%, transparent);
+    backdrop-filter: blur(8px);
+    padding: 0.8rem 1.15rem 0.85rem 0.9rem;
   }
-  .tasbih-phrase-pill--mini {
-    font-size: 15.5px;
-    padding: 0.15rem 0.7rem;
+  .weather-backdrop {
+    position: absolute;
+    z-index: -1;
+    top: -2rem;
+    bottom: -1.75rem;
+    left: -1rem;
+    right: -1rem;
+    pointer-events: none;
+    overflow: hidden;
+    mask-image: linear-gradient(to bottom, #000 55%, transparent), linear-gradient(to right, transparent, #000 6%, #000 94%, transparent);
+    mask-composite: intersect;
   }
-  .tasbih-button--small .tasbih-ring {
-    inset: 5px;
-    width: calc(100% - 10px);
-    height: calc(100% - 10px);
+  @media (min-width: 640px) {
+    .weather-backdrop {
+      top: -2.5rem;
+      left: -1.5rem;
+      right: -1.5rem;
+    }
   }
-  .tasbih-button--small .tasbih-phrase {
-    font-size: 16px;
-    line-height: 1.5;
+  .wx-tint {
+    position: absolute;
+    inset: 0;
   }
-  .tasbih-button--small .tasbih-count {
-    font-size: 34px;
+  .weather-backdrop[data-wx="clear"] .wx-tint {
+    background: radial-gradient(70% 90% at 85% 0%, color-mix(in srgb, var(--color-prayer) 14%, transparent), transparent 70%);
   }
-  .tasbih-button--small .tasbih-sub {
-    font-size: 11px;
+  .weather-backdrop[data-wx="clear"][data-night] .wx-tint,
+  .weather-backdrop[data-wx="partly"][data-night] .wx-tint {
+    background: radial-gradient(70% 90% at 85% 0%, rgba(120, 140, 220, 0.14), transparent 70%);
+  }
+  .weather-backdrop[data-wx="partly"] .wx-tint {
+    background: radial-gradient(70% 90% at 85% 0%, color-mix(in srgb, var(--color-prayer) 10%, transparent), transparent 70%);
+  }
+  .weather-backdrop[data-wx="cloudy"] .wx-tint,
+  .weather-backdrop[data-wx="fog"] .wx-tint {
+    background: linear-gradient(180deg, rgba(160, 172, 200, 0.09), transparent 80%);
+  }
+  .weather-backdrop[data-wx="drizzle"] .wx-tint,
+  .weather-backdrop[data-wx="rain"] .wx-tint {
+    background: linear-gradient(180deg, rgba(74, 144, 255, 0.11), transparent 85%);
+  }
+  .weather-backdrop[data-wx="thunder"] .wx-tint {
+    background: linear-gradient(180deg, rgba(120, 100, 200, 0.14), transparent 85%);
+  }
+  .weather-backdrop[data-wx="snow"] .wx-tint {
+    background: linear-gradient(180deg, rgba(230, 238, 255, 0.08), transparent 85%);
+  }
+
+  /* The sun's glow (or the moon's) in the top corner, breathing slowly. */
+  .wx-sun {
+    position: absolute;
+    top: -140px;
+    right: 4%;
+    width: 380px;
+    height: 380px;
+    border-radius: 9999px;
+    background: radial-gradient(circle, color-mix(in srgb, var(--color-prayer) 30%, transparent), transparent 66%);
+    animation: wx-breathe 8s ease-in-out infinite alternate;
+  }
+  .weather-backdrop[data-night] .wx-sun {
+    width: 300px;
+    height: 300px;
+    top: -110px;
+    background: radial-gradient(circle, rgba(190, 205, 255, 0.2), transparent 64%);
+  }
+  @keyframes wx-breathe {
+    from {
+      transform: scale(0.92);
+      opacity: 0.75;
+    }
+    to {
+      transform: scale(1.08);
+      opacity: 1;
+    }
+  }
+  .wx-star {
+    position: absolute;
+    width: 2px;
+    height: 2px;
+    border-radius: 9999px;
+    background: rgba(230, 236, 255, 0.85);
+    opacity: 0.5;
+    animation: wx-twinkle var(--d) ease-in-out infinite alternate;
+    animation-delay: var(--delay);
+  }
+  @keyframes wx-twinkle {
+    from {
+      opacity: 0.12;
+    }
+    to {
+      opacity: 0.85;
+    }
+  }
+
+  /* Clouds drift across, one after another, and come round again. */
+  .wx-cloud {
+    position: absolute;
+    left: 0;
+    width: clamp(150px, 24%, 340px);
+    color: rgb(215, 225, 245);
+    opacity: var(--a, 0.12);
+    transform: translateX(var(--rest, 40%));
+    animation: wx-drift var(--d) linear infinite;
+    animation-delay: var(--delay);
+  }
+  .wx-cloud svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .weather-backdrop[data-wx="drizzle"] .wx-cloud,
+  .weather-backdrop[data-wx="rain"] .wx-cloud,
+  .weather-backdrop[data-wx="thunder"] .wx-cloud {
+    color: rgb(165, 180, 212);
+  }
+  @keyframes wx-drift {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(440%);
+    }
+  }
+
+  /* Rain (and drizzle): streaks falling at a slant from all over, each fading in and out on its way down. */
+  .wx-drop {
+    position: absolute;
+    top: var(--top);
+    left: var(--x);
+    width: 2px;
+    height: var(--h, 16px);
+    border-radius: 2px;
+    background: linear-gradient(to bottom, transparent, rgba(150, 195, 255, 0.95));
+    opacity: var(--a, 0.6);
+    transform: translate3d(-12px, 60px, 0) rotate(14deg);
+    animation: wx-fall var(--d) linear infinite;
+    animation-delay: var(--delay);
+  }
+  @keyframes wx-fall {
+    0% {
+      transform: translate3d(0, 0, 0) rotate(14deg);
+      opacity: 0;
+    }
+    12%,
+    85% {
+      opacity: var(--a, 0.6);
+    }
+    100% {
+      transform: translate3d(-44px, 180px, 0) rotate(14deg);
+      opacity: 0;
+    }
+  }
+  .wx-flake {
+    position: absolute;
+    top: var(--top);
+    left: var(--x);
+    width: 4px;
+    height: 4px;
+    border-radius: 9999px;
+    background: rgba(240, 245, 255, 0.9);
+    opacity: var(--a, 0.7);
+    transform: translate3d(4px, 40px, 0);
+    animation: wx-snow var(--d) linear infinite;
+    animation-delay: var(--delay);
+  }
+  @keyframes wx-snow {
+    0% {
+      transform: translate3d(0, 0, 0);
+      opacity: 0;
+    }
+    15% {
+      opacity: var(--a, 0.7);
+    }
+    50% {
+      transform: translate3d(14px, 80px, 0);
+    }
+    85% {
+      opacity: var(--a, 0.7);
+    }
+    100% {
+      transform: translate3d(-4px, 160px, 0);
+      opacity: 0;
+    }
+  }
+  .wx-fog {
+    position: absolute;
+    left: -20%;
+    width: 140%;
+    height: 46px;
+    border-radius: 9999px;
+    background: rgba(200, 210, 230, 0.12);
+    filter: blur(12px);
+    animation: wx-haze var(--d) ease-in-out infinite alternate;
+    animation-delay: var(--delay);
+  }
+  @keyframes wx-haze {
+    from {
+      transform: translateX(-6%);
+    }
+    to {
+      transform: translateX(6%);
+    }
+  }
+  /* A storm: now and then the sky lights up. */
+  .wx-flash {
+    position: absolute;
+    inset: 0;
+    background: rgba(220, 215, 255, 0.35);
+    opacity: 0;
+    animation: wx-flash 7s linear infinite;
+  }
+  @keyframes wx-flash {
+    0%,
+    90%,
+    92.5%,
+    96%,
+    100% {
+      opacity: 0;
+    }
+    91% {
+      opacity: 0.5;
+    }
+    94% {
+      opacity: 0.28;
+    }
   }
 
   /* Duas: one group per chapter of the book, opened and closed with the browser's own <details>. */
@@ -1785,6 +1985,141 @@
   }
 }
 
+/* ---------- trusted sources: Transfers, builder finds, "From people you trust" (components/Social.tsx) ---------- */
+@layer components {
+  /* A transfer's deal stage. Each stage has its own colour; HERE WE GO is gold with a soft glow. */
+  .stage {
+    --stage: #9fb4d9;
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.3rem;
+    border-radius: 9999px;
+    border: 1px solid color-mix(in srgb, var(--stage) 40%, transparent);
+    background: color-mix(in srgb, var(--stage) 12%, transparent);
+    padding: 0.1rem 0.55rem;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    line-height: 1.5;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: var(--stage);
+  }
+  .stage[data-stage="herewego"] {
+    --stage: var(--color-prayer);
+    box-shadow: 0 0 14px -3px color-mix(in srgb, var(--color-prayer) 75%, transparent);
+  }
+  .stage[data-stage="final"] {
+    --stage: var(--color-prayer);
+  }
+  .stage[data-stage="official"],
+  .stage[data-stage="agreement"] {
+    --stage: var(--color-football);
+  }
+  .stage[data-stage="advanced"] {
+    --stage: var(--color-ai);
+  }
+  .stage[data-stage="bid"] {
+    --stage: var(--color-banking);
+  }
+  .stage[data-stage="off"] {
+    --stage: var(--color-down);
+  }
+  .stage[data-stage="rumour"] {
+    --stage: var(--color-gaming);
+  }
+
+  /* The HERE WE GO filter chip, in gold. */
+  .pill--gold {
+    --accent: var(--color-prayer);
+  }
+
+  /* A source's round badge with its initials ("FR", "DO"...). */
+  .source-avatar {
+    display: inline-grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 9999px;
+    border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+    background:
+      radial-gradient(circle at 30% 25%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%),
+      var(--color-surface-2);
+    font-family: var(--font-display);
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: var(--accent);
+  }
+
+  /* "Why these sources?" */
+  .source-notes {
+    margin-top: 1.25rem;
+    border-radius: 16px;
+    border: 1px solid var(--color-line);
+    background: color-mix(in srgb, var(--color-surface) 80%, transparent);
+    padding: 0.85rem 1.1rem;
+  }
+  .source-notes > summary {
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--color-muted);
+    list-style-position: inside;
+  }
+  .source-notes > summary:hover,
+  .source-notes[open] > summary {
+    color: var(--color-ink);
+  }
+
+  /* Bluesky's trending topics and the podcast's episodes: simple rows. */
+  .topic-row,
+  .podcast-row {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    border-radius: 14px;
+    border: 1px solid var(--color-line);
+    background: var(--color-surface);
+    padding: 0.7rem 0.9rem;
+    transition: border-color 0.2s;
+  }
+  .podcast-row {
+    align-items: center;
+  }
+  .topic-row:hover,
+  .topic-row:focus-visible,
+  .podcast-row:hover,
+  .podcast-row:focus-within {
+    border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  }
+
+  /* The play mark on a video's thumbnail. */
+  .video-play {
+    position: absolute;
+    right: 0.6rem;
+    bottom: 0.6rem;
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 9999px;
+    background: rgb(5 6 11 / 0.75);
+    color: #fff;
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.18);
+  }
+
+  /* A repository's details in the reader. */
+  .repo-card {
+    border-radius: 16px;
+    border: 1px solid var(--color-line-2);
+    background: var(--color-surface-2);
+    padding: 1rem 1.1rem;
+  }
+}
+
 @keyframes drift-a {
   to {
     transform: translate3d(18vmax, 12vmax, 0) scale(1.1);
@@ -1927,7 +2262,8 @@
   .reader-swap,
   .map-marker,
   .map-tip,
-  .stat__bar {
+  .stat__bar,
+  .weather-backdrop * {
     animation: none !important;
   }
   /* The logo shows its whole line, bright and still. */

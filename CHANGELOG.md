@@ -1,5 +1,109 @@
 # Changelog
 
+## 2026-10-26: Football news mixed, Fabrizio Romano as a news source, tasbih back to 0 at Fajr
+
+- **Fabrizio Romano is a football news source** like BBC Sport, Sky Sports and ESPN: all his posts (match news,
+  quotes, stats, transfers) from his official Telegram channel, which repeats what he posts on X and Instagram. Bare
+  "starting XI" posts are left out (each match's page has the line-ups). His
+  posts show as post cards, with the deal stage when they're about a transfer, and **with their photo or video
+  still** (it comes from the preview of the X post the channel links to): a thumbnail on the card, the whole picture
+  in the reader. **His videos play inside Pulse:** opening one of his posts shows X's own embedded copy of it
+  (platform.twitter.com, X's official embed, with "do not track" on), where the video plays; posts longer than X
+  shows get Pulse's full text under it, and if X doesn't load within 10 seconds the reader shows Pulse's own picture
+  and text instead. The Transfers tracker now reads about five days of his posts instead of three, so a busy match
+  weekend doesn't push his transfer posts out. The overview's Football block takes
+  the newest story from each source first, so his posts don't fill it.
+- **Fabrizio's YouTube videos are gone** from the football page (the podcast and Trending on Bluesky stay), and
+  Pulse no longer asks YouTube for them.
+- **Football news** replaces the Transfers block on the Football tab, straight after Live now and Big matches:
+  **Everything** (the default) mixes BBC Sport, Sky Sports and ESPN headlines with the last two weeks' transfer
+  stories (two headlines, then a transfer story, each newest first), with the top headline as a big card; **News** shows only the headlines; **Transfers** is the tracker as before (deal
+  stages and clubs). A story in both (BBC's gossip column) shows once, with its deal stage. Fabrizio's videos and
+  podcast and Trending on Bluesky stay under it. The headlines are no longer at the very bottom of the tab.
+- **Overview:** the separate "Latest transfer news" strip is gone; the Football block now takes turns between
+  headlines and this week's transfer stories (HERE WE GO first).
+- **Tasbih:** every count goes back to 0 at Fajr each day (London time, from the prayer timetable; the last Fajr time
+  is remembered for when the timetable hasn't loaded yet). "Today" is now "Since Fajr", and the counters say when the
+  next reset is. Counts from before this change are kept if they're from today.
+- **The tasbih counter is only on the Athkar tab now:** the small one above the date and the one next to the Athkar
+  card on the overview are gone. The overview's row is just **Athkar** (morning or evening, with Start / Continue).
+- **London weather under the date** on the overview: the temperature, what it's like (Cloudy, Light rain...),
+  feels-like, today's high and low, and one line on what's coming: "Rain likely from 15:00 (70%)", "Drying up around
+  13:00", "Dry for the rest of the day", or from 8pm tomorrow's forecast. From Open-Meteo (free for personal use, no
+  key, credited on the page), kept on the server for 15 minutes; if it can't load, the line is simply left out.
+- **Gaming is now GTA 6 and Rainbow Six Siege only**, plus new releases:
+  - **GTA 6:** what fans are spotting and the rumours from Rockstar Intel, GTA BOOM and Dexerto's GTA page, plus IGN,
+    Eurogamer and PC Gamer stories that name GTA 6 (GTA Online and older GTAs are left out), and a countdown to its
+    release date once RAWG has one.
+  - **Rainbow Six Siege:** patch notes and events from Siege's Steam news, Dexerto's and TheGamer's Siege pages, and the
+    big sites' Siege stories. Each game keeps its own two weeks of stories (or its newest, up to 90 days old, when
+    it's quiet), so Siege isn't pushed out by GTA 6.
+  - **What people are posting:** the most-liked English Bluesky posts of the last three days that are about each game
+    (named near the start, no "I'm live" stream posts, one per person). Reddit would be the obvious place but doesn't
+    let apps read it without approval.
+  - **New releases** (RAWG, needs the free `RAWG_API_KEY`): out in the last three weeks and coming in the next three
+    months, most anticipated first, each opening its RAWG page. Until the key is added it says so.
+  - The overview's Gaming block takes turns between the two games. New route `/api/games`, behind the password lock.
+- **Gaming: the community comes first.** Each game opens with **From the community**: what players post on Bluesky
+  this week (a few searches each, like "GTA 6", "GTA6", "GTA VI" or "Rainbow Six Siege", "Siege X", most-liked, one
+  per person) taking turns with the fan sites' finds (GTA BOOM, Rockstar Intel, Dexerto), with a fan story from the
+  last two weeks as the big card. Then **Official** (Ubisoft's own Siege patch notes and events; Rockstar has no public
+  feed and its Bluesky account is empty) and **From the big sites** (IGN, Eurogamer, PC Gamer, TheGamer).
+- **The weather is drawn behind the whole top of the main page** (greeting, date, weather and prayer times): clouds
+  drift across when it's cloudy, rain or drizzle falls when it rains, the sun glows on clear days, stars twinkle at
+  night, snow falls, fog hangs, and a storm flashes now and then. It fades out at the edges, and the weather line sits
+  on a frosted card so it stays easy to read. Only transform and opacity move; with Reduce motion it all stands
+  still.
+- **AI: what the community built comes first.** New blocks at the top of the AI tab:
+  - **Built by the community:** people's own "I built / we shipped..." posts on Bluesky this week (searches like
+    "built with Claude" and "I built MCP", most-liked, one per person, not jokes quoting the phrase), Show HN projects
+    (moved up here) and dev.to write-ups tagged claude or mcp, taking turns.
+  - **Launched on Product Hunt:** new AI products from their makers, with their one-line pitch.
+  - **New open models:** models first published in the last 30 days that are trending on Hugging Face (DeepSeek,
+    FLUX, MiniMax...), with what they do, who made them, likes and downloads. Adult and face-swap uploads are left out.
+  - GitHub, Claude Code releases, skills, Simon Willison and Trending in AI follow, then the industry news. Lobsters
+    and Reddit were left out (their rules ask apps not to read them).
+
+## 2026-10-26: Trusted sources: Transfers tracker, AI for builders, people you trust
+
+Sources picked by Yanis from Scout's research, each with a "why trust them" note under its block (**Why these
+sources?**) and, where it matters, a neutral note on its point of view.
+
+- **Transfers** on the Football tab, after Live now and Big matches and before the long fixture lists, plus **Latest
+  transfer news** on the overview (the newest five, HERE WE GO first).
+  - Sources: Fabrizio Romano's official Telegram channel, David Ornstein's Bluesky posts and stories on The Athletic,
+    The Guardian's transfer window coverage (through its API) and BBC Sport's gossip column (always "Rumour").
+    Fabrizio's reposts, replies, sponsored posts and line-ups/quotes are left out; Ornstein's post and his Athletic
+    story about the same scoop show once.
+  - **Deal stage** from Fabrizio's own wording: Interest, Talks, Bid, Advanced, Agreement, **HERE WE GO** (gold),
+    Final steps, Official (only with transfer words, not "OFFICIAL: starting XI") and Off (beats everything).
+    "No negotiations", "hope to get the deal done" and "❌" on injury news don't count. Checked on 138 of his
+    deadline-week posts and 180 recent ones.
+  - Chips with counts (All, HERE WE GO, Agreement, Advanced, Talks, Rumours, Official, Off) and a club list (ESPN's
+    teams plus Man Utd, Spurs, Barça, Atlético, Inter, Milan, Juve, PSG, Bayern, BVB...).
+  - Tap a post to read all of it, with its stage, clubs and "Open on Telegram" / "Open on X".
+  - Fabrizio's latest long YouTube videos (they play inside Pulse), his Here We Go Podcast (plays inside Pulse) and
+    the most-liked posts on Bluesky's "Premier League Football" feed.
+- **The AI tab is rebuilt for builders:** New on GitHub (repos tagged mcp, mcp-server or claude-code, last 14 days,
+  20+ stars, with stars, language and age), Claude Code releases (notes as plain text), Claude skills & tools (the
+  newest additions to awesome-claude-code), Show HN: AI tools, Simon Willison, and Trending in AI (Latent Space's AI
+  News). Tapping a repo shows **In brief** from its README. Five AI industry stories stay at the bottom.
+- **Banking & Markets** and **World & Politics** get **From people you trust** (Net Interest, Matt Levine, FT
+  Alphaville; Reuters, The Economist, Bellingcat) and **Trending on Bluesky** (plus Bluesky's trending news and
+  politics topics on World). Reuters', The Economist's and Bellingcat's stories are also placed on the world map.
+- **Reader:** posts, videos, podcast episodes, repositories and release notes open in it. A post that links to a
+  story shows that story under it, or the "for subscribers" note (The Athletic, Bloomberg, FT, The Economist) or
+  "Reuters doesn't let apps read it". Videos play in YouTube's own player (not by themselves under Reduce motion).
+- **Respectful by design:** GitHub only through its REST API and YouTube only through its Data API (their sites ask
+  apps not to read the feeds), no Reddit, paywalled sites never downloaded, and every source kept on the server
+  (Telegram 5 min, Bluesky 6–10, RSS 12, Guardian 15, YouTube and Hacker News 30, GitHub 60, READMEs 6 hours) with
+  the last good copy shown if one fails. The reader now also checks each site's **robots.txt** before downloading a
+  page, and downloads pages without tracking tags (Al Jazeera's robots.txt asks apps not to read its tagged links).
+- `.env.example`: an optional, empty `GITHUB_TOKEN` (GitHub works without it). Fabrizio's videos use the existing
+  `YOUTUBE_API_KEY`; the transfer window list uses the existing `GUARDIAN_API_KEY`.
+- New data routes `/api/transfers`, `/api/builders` and `/api/trusted`, behind the password lock like the others.
+  No new packages.
+
 ## 2026-10-25: Tasbih counter
 
 - **Tasbih counter** (like a hand counter) at the top of the Athkar tab and on the overview: press the big round button
