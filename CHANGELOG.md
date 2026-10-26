@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-10-26: Safety nets, so one broken part can't take Pulse down
+
+- Each part of the page (weather, prayer times, the map, Live TV, Athkar, markets, scores, each tab's news, Gaming,
+  AI, the reader and match pages...) now has its own safety net: if it crashes, only that part shows "couldn't load
+  just now" with **Try again**, and the rest keeps working. Before, one crash showed a bare "Application error" page.
+- The error itself (which part, the message, where in the code, and the browser) goes to `/api/client-error`, which
+  writes it to the server log (Vercel's runtime logs), so a crash on the phone can be found and fixed. Anything that
+  still escapes shows "Pulse hit a problem" with the message and **Reload Pulse**.
+
 ## 2026-10-26: Prayer times fixed on the live site
 
 - **The live site showed calculated prayer times, a few minutes off,** because the London Unified Prayer Timetable's

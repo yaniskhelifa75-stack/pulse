@@ -10,3 +10,6 @@ next-env.d.ts
 .playwright-mcp/
 .env*
 !.env.example
+
+# Serena (coding tool) local data
+.serena/

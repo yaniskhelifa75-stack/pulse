@@ -29,6 +29,7 @@ import {
 } from "@/lib/athkar";
 import { ArrowRightIcon, CheckIcon, ChevronDownIcon, ExternalIcon, ResetIcon } from "./Icons";
 import { PrayerTimes } from "./PrayerTimes";
+import { Guard } from "./Guard";
 import { Tasbih } from "./Tasbih";
 
 const ACCENT = { ["--accent" as string]: "var(--color-prayer)" } as CSSProperties;
@@ -298,7 +299,9 @@ export function AthkarView({ now }: { now: number }) {
       <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_230px]">
         <div className="min-w-0">
           <div data-zone="tasbih" className="rise mb-6" style={{ ["--i" as string]: 1 } as CSSProperties}>
-            <Tasbih />
+            <Guard name="Tasbih">
+              <Tasbih />
+            </Guard>
           </div>
 
           <div data-zone="athkar" className="rise space-y-3" style={{ ["--i" as string]: 2 } as CSSProperties}>
@@ -311,7 +314,9 @@ export function AthkarView({ now }: { now: number }) {
         </div>
 
         <aside data-zone="sources" className="space-y-4 lg:sticky lg:top-40 lg:self-start">
-          <PrayerTimes />
+          <Guard name="Prayer times">
+            <PrayerTimes />
+          </Guard>
         </aside>
       </div>
     </div>

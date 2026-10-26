@@ -14,6 +14,7 @@ import { AthkarCard, AthkarView } from "./Athkar";
 import { BuildersView } from "./Builders";
 import { FootballNews, overviewFootball, showsAsPost } from "./FootballNews";
 import { GamingView, overviewGaming } from "./Gaming";
+import { Guard, reportError } from "./Guard";
 import { ArrowRightIcon, CloseIcon, ExternalIcon, FocusIcon, PulseMark, RefreshIcon, SearchIcon } from "./Icons";
 import { LeadCard, LeadSkeleton, RowCard, RowSkeleton, ShowMore, TileCard, TileSkeleton } from "./NewsList";
 import { Leagues } from "./Leagues";
@@ -167,6 +168,18 @@ export default function Dashboard() {
     },
     [loadAll],
   );
+
+  // Errors outside any part's safety net (a button, a timer...) go to the server log too, so they can be fixed.
+  useEffect(() => {
+    const onError = (e: ErrorEvent) => reportError("Page script", e.error ?? e.message);
+    const onRejection = (e: PromiseRejectionEvent) => reportError("Page script (async)", e.reason);
+    window.addEventListener("error", onError);
+    window.addEventListener("unhandledrejection", onRejection);
+    return () => {
+      window.removeEventListener("error", onError);
+      window.removeEventListener("unhandledrejection", onRejection);
+    };
+  }, []);
 
   // First load, the 5-minute auto-refresh, and a clock tick so "5m ago" stays correct.
   useEffect(() => {
@@ -398,6 +411,7 @@ export default function Dashboard() {
               ) : null}
 
               <div key={view} className="fade-in">
+                <Guard name="This page">
                 {q ? (
                   <SearchResults query={query} tab={tab} results={searchResults} {...rowProps} />
                 ) : tab === "all" ? (
@@ -430,6 +444,7 @@ export default function Dashboard() {
                     {...rowProps}
                   />
                 )}
+                </Guard>
               </div>
             </main>
 
@@ -452,9 +467,15 @@ export default function Dashboard() {
           </div>
 
           {reader.state ? (
-            <Reader state={reader.state} now={now} isSaved={isSaved} onToggleSave={toggle} onGo={reader.go} onClose={reader.close} />
+            <Guard key={reader.state.index} name="The reader" fallback={() => <OpenFailed what="story" onClose={reader.close} />}>
+              <Reader state={reader.state} now={now} isSaved={isSaved} onToggleSave={toggle} onGo={reader.go} onClose={reader.close} />
+            </Guard>
           ) : null}
-          {matchSheet.state ? <MatchSheet state={matchSheet.state} now={now} onClose={matchSheet.close} /> : null}
+          {matchSheet.state ? (
+            <Guard name="The match page" fallback={() => <OpenFailed what="match" onClose={matchSheet.close} />}>
+              <MatchSheet state={matchSheet.state} now={now} onClose={matchSheet.close} />
+            </Guard>
+          ) : null}
         </div>
       </MatchSheetProvider>
     </ReaderProvider>
@@ -574,6 +595,18 @@ function SeeAll({ label, onClick }: { label: string; onClick: () => void }) {
   );
 }
 
+/** Shown instead of the reader or a match page if it crashes: a note at the bottom of the screen and a way to close it. */
+function OpenFailed({ what, onClose }: { what: string; onClose: () => void }) {
+  return (
+    <div role="alert" className="fixed inset-x-4 bottom-6 z-50 mx-auto flex max-w-md items-center justify-between gap-3 rounded-[16px] border border-line-2 bg-surface px-4 py-3 text-[14px] text-ink shadow-xl">
+      <span>Couldn&apos;t open this {what}.</span>
+      <button type="button" onClick={onClose} className="pill px-3 py-1.5 text-[13px]">
+        Close
+      </button>
+    </div>
+  );
+}
+
 function Unreachable() {
   return <p className="rounded-[18px] border border-line bg-surface px-5 py-6 text-[14.5px] text-muted">Couldn&apos;t reach these sources just now. Pulse will try again at the next refresh.</p>;
 }
@@ -625,13 +658,17 @@ function Overview(
   return (
     <>
       <section data-zone="hero" className="relative isolate mb-7 grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-end lg:gap-8" aria-labelledby="today-heading">
-        <WeatherBackdrop data={weather.data} />
+        <Guard name="Weather picture" quiet>
+          <WeatherBackdrop data={weather.data} />
+        </Guard>
         <div className="rise">
           <p className="text-[12.5px] font-semibold uppercase tracking-[0.22em] text-muted">{greeting(now)}</p>
           <h1 id="today-heading" className="mt-2 font-display text-[36px] font-semibold leading-[1.02] tracking-tight sm:text-[52px]">
             {now ? new Date(now).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }) : "Today"}
           </h1>
-          <WeatherNow data={weather.data} error={weather.error} now={now} className="mt-4" />
+          <Guard name="Weather" quiet>
+            <WeatherNow data={weather.data} error={weather.error} now={now} className="mt-4" />
+          </Guard>
           <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[14px] text-muted">
             <span className="inline-flex items-center gap-2">
               <span className="neon-dot" aria-hidden />
@@ -647,13 +684,19 @@ function Overview(
           </p>
         </div>
         <div className="rise" style={{ ["--i" as string]: 1 } as CSSProperties}>
-          <PrayerTimes />
+          <Guard name="Prayer times">
+            <PrayerTimes />
+          </Guard>
         </div>
       </section>
 
-      <NewsMap items={mapItems} now={now} loaded={newsLoaded} showMarkets className="mb-7" />
+      <Guard name="The world news map">
+        <NewsMap items={mapItems} now={now} loaded={newsLoaded} showMarkets className="mb-7" />
+      </Guard>
 
-      <LiveTV className="mb-7" />
+      <Guard name="Live TV">
+        <LiveTV className="mb-7" />
+      </Guard>
 
       <section
         data-zone="section-athkar"
@@ -662,11 +705,15 @@ function Overview(
         aria-labelledby="block-athkar"
       >
         <BlockHeader id="block-athkar" title="Athkar" sub="Morning and evening remembrance. The tasbih counter is on the Athkar tab." />
-        <AthkarCard now={now} onOpen={() => goTo("athkar")} />
+        <Guard name="Athkar">
+          <AthkarCard now={now} onOpen={() => goTo("athkar")} />
+        </Guard>
       </section>
 
       <div data-zone="markets" className="rise mb-12" style={{ ["--i" as string]: 2 } as CSSProperties}>
-        <TickerMarquee data={markets} error={errors.markets} />
+        <Guard name="Markets" quiet>
+          <TickerMarquee data={markets} error={errors.markets} />
+        </Guard>
       </div>
 
       <section data-zone="scores" className="mb-14" style={accentStyle("football")} aria-labelledby="scores-heading">
@@ -676,11 +723,14 @@ function Overview(
           sub={liveCount > 0 ? `${liveCount} live now` : undefined}
           action={<SeeAll label="All matches" onClick={() => goTo("football")} />}
         />
-        <ScoresStrip data={scores} now={now} error={errors.scores} />
+        <Guard name="Scores">
+          <ScoresStrip data={scores} now={now} error={errors.scores} />
+        </Guard>
       </section>
 
       <div className="space-y-16">
         {SECTION_ORDER.map((id) => (
+          <Guard key={id} name={SECTION_META[id].label}>
           <SectionBlock
             key={id}
             id={id}
@@ -692,6 +742,7 @@ function Overview(
             isSaved={isSaved}
             onToggleSave={onToggleSave}
           />
+          </Guard>
         ))}
       </div>
     </>
@@ -845,11 +896,17 @@ function SectionView({
         <p className="mt-4 max-w-2xl text-[16px] leading-relaxed text-muted sm:text-[17px]">{BLURB[id]}</p>
       </header>
 
-      {id === "world" ? <NewsMap items={mapItems} now={row.now} loaded={newsLoaded} showMarkets={false} className="mb-10" /> : null}
+      {id === "world" ? (
+        <Guard name="The world news map">
+          <NewsMap items={mapItems} now={row.now} loaded={newsLoaded} showMarkets={false} className="mb-10" />
+        </Guard>
+      ) : null}
 
       {id === "banking" ? (
         <section data-zone="markets" className="mb-10" aria-label="Market indexes">
-          <Ticker data={markets} error={errors.markets} />
+          <Guard name="Markets">
+            <Ticker data={markets} error={errors.markets} />
+          </Guard>
         </section>
       ) : null}
 
@@ -860,6 +917,7 @@ function SectionView({
             <h2 id="scores-panel-heading" className="mb-4 font-display text-[20px] font-semibold tracking-tight">
               Scores &amp; fixtures
             </h2>
+            <Guard name="Scores">
             <ScoresPanel
               data={scores}
               now={row.now}
@@ -869,7 +927,9 @@ function SectionView({
               onComp={setComp}
               emptyText={`No ${compName ? `${compName} ` : ""}matches live or between top clubs right now. All fixtures and results are further down, after the news.`}
             />
+            </Guard>
           </section>
+          <Guard name="Football news">
           <FootballNews
             news={feed?.items ?? NO_ITEMS}
             newsLoaded={newsLoaded}
@@ -879,27 +939,37 @@ function SectionView({
             isSaved={row.isSaved}
             onToggleSave={row.onToggleSave}
           />
+          </Guard>
           <section data-zone="fixtures" className="mb-12 rounded-[22px] border border-line bg-surface/70 p-4 sm:p-6" aria-labelledby="fixtures-panel-heading">
             <h2 id="fixtures-panel-heading" className="mb-4 flex flex-wrap items-baseline gap-x-3 font-display text-[20px] font-semibold tracking-tight">
               Fixtures &amp; results
               {compName ? <span className="font-sans text-[13px] font-medium tracking-normal text-muted">{compName} only (change it under Scores &amp; fixtures)</span> : null}
             </h2>
-            <ScoresPanel data={scores} now={row.now} error={errors.scores} only={["upcoming", "results"]} comp={comp} onComp={setComp} filter={false} />
+            <Guard name="Fixtures and results">
+              <ScoresPanel data={scores} now={row.now} error={errors.scores} only={["upcoming", "results"]} comp={comp} onComp={setComp} filter={false} />
+            </Guard>
           </section>
         </>
       ) : null}
 
       {/* League tables and leaders; they reload (from Pulse's 30-minute copy) whenever the page refreshes. */}
-      {id === "football" ? <Leagues refreshKey={updatedAt} /> : null}
+      {id === "football" ? (
+        <Guard name="League tables">
+          <Leagues refreshKey={updatedAt} />
+        </Guard>
+      ) : null}
 
       {id === "banking" || id === "world" ? (
-        <TrustedBlocks section={id} data={trusted.data} error={trusted.error} now={row.now} isSaved={row.isSaved} onToggleSave={row.onToggleSave} />
+        <Guard name="People you trust">
+          <TrustedBlocks section={id} data={trusted.data} error={trusted.error} now={row.now} isSaved={row.isSaved} onToggleSave={row.onToggleSave} />
+        </Guard>
       ) : null}
 
       {/* Football's stories are in its news block above, so it only has the prayer times and sources here, side by side. */}
       <div className={id === "football" ? "" : "grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_230px]"}>
         {id === "football" ? null : id === "gaming" ? (
           <div className="min-w-0">
+            <Guard name="Gaming">
             <GamingView
               news={feed?.items ?? NO_ITEMS}
               newsLoaded={newsLoaded}
@@ -909,9 +979,11 @@ function SectionView({
               isSaved={row.isSaved}
               onToggleSave={row.onToggleSave}
             />
+            </Guard>
           </div>
         ) : id === "ai" ? (
           <div className="min-w-0">
+            <Guard name="AI">
             <BuildersView
               data={builders.data}
               error={builders.error}
@@ -921,6 +993,7 @@ function SectionView({
               isSaved={row.isSaved}
               onToggleSave={row.onToggleSave}
             />
+            </Guard>
           </div>
         ) : (
           <section data-zone="stories" className="min-w-0" aria-label={`${meta.label} stories`}>
@@ -930,12 +1003,14 @@ function SectionView({
                 Latest stories
               </h2>
             ) : null}
-            {stories}
+            <Guard name="Stories">{stories}</Guard>
           </section>
         )}
 
         <aside data-zone="sources" className={id === "football" ? "grid items-start gap-4 md:grid-cols-2" : "space-y-4 lg:sticky lg:top-40 lg:self-start"}>
-          <PrayerTimes />
+          <Guard name="Prayer times">
+            <PrayerTimes />
+          </Guard>
           {feed ? (
             <div className="rounded-[18px] border border-line bg-surface/80 p-5">
               <h2 className="mb-3 text-[12px] font-semibold uppercase tracking-[0.16em] text-muted">{id === "ai" ? "News sources" : "Sources"}</h2>
