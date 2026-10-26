@@ -1,10 +1,14 @@
 // Today's prayer times for London.
-// - With LONDON_PRAYER_TIMES_KEY set: the London Unified Prayer Timetable from londonprayertimes.com
-//   (East London Mosque's timetable, the one most London mosques follow).
-// - Otherwise, or if that service is down: free calculated times from Aladhan (Moonsighting Committee
-//   method, Standard/Shafi'i Asr), which also gives the Islamic (Hijri) date.
+// - First choice: the London Unified Prayer Timetable (East London Mosque's, the one most London mosques follow),
+//   saved for whole years in src/data/prayer-times.json by scripts/build-prayer-times.mjs. Its server doesn't answer
+//   Vercel's data centres, so the live site can't rely on asking it.
+// - For a day the saved file doesn't have (a new year before it's been added), the same timetable live from
+//   londonprayertimes.com, when LONDON_PRAYER_TIMES_KEY is set and it answers.
+// - Otherwise: free calculated times from Aladhan (Moonsighting Committee method, Standard/Shafi'i Asr), a few
+//   minutes different. Aladhan also gives the Islamic (Hijri) date.
 // All times are London clock times, so they follow GMT/BST by themselves.
 
+import saved from "@/data/prayer-times.json";
 import { cached } from "./cache";
 import { errorMessage, fetchJson } from "./http";
 import type { PrayerKey, PrayerResponse, PrayerTime } from "./types";
@@ -83,6 +87,25 @@ interface LondonUnifiedDay {
   isha?: string;
 }
 
+/** A day from the saved London Unified timetable, if the file has it. */
+function savedDay(date: string): DayTimes | null {
+  const row = (saved.days as Record<string, string[]>)[date];
+  if (!row || row.length !== PRAYERS.length) return null;
+  try {
+    return complete(Object.fromEntries(PRAYERS.map(([key], i) => [key, row[i]])) as Record<PrayerKey, string>);
+  } catch {
+    return null;
+  }
+}
+
+/** The London Unified timetable for a day: from the saved file, or else live from londonprayertimes.com. */
+async function londonUnified(date: string, key: string | undefined): Promise<DayTimes> {
+  const day = savedDay(date);
+  if (day) return day;
+  if (!key) throw new Error("not in the saved timetable, and no key to ask for it");
+  return cached(`prayer:lupt:${date}`, TTL, () => loadLondonUnified(date, key));
+}
+
 async function loadLondonUnified(date: string, key: string): Promise<DayTimes> {
   const url =
     `https://www.londonprayertimes.com/api/times/?format=json&24hours=true&date=${date}` +
@@ -125,8 +148,8 @@ export async function getPrayerTimes(now = Date.now()): Promise<PrayerResponse> 
 
   // Both sources at once: Aladhan is the fallback and also gives the Hijri date.
   const [unifiedToday, unifiedTomorrow, calcToday, calcTomorrow] = await Promise.allSettled([
-    key ? cached(`prayer:lupt:${today}`, TTL, () => loadLondonUnified(today, key)) : Promise.reject(new Error("no key")),
-    key ? cached(`prayer:lupt:${tomorrow}`, TTL, () => loadLondonUnified(tomorrow, key)) : Promise.reject(new Error("no key")),
+    londonUnified(today, key),
+    londonUnified(tomorrow, key),
     cached(`prayer:calc:${today}`, TTL, () => loadAladhan(today)),
     cached(`prayer:calc:${tomorrow}`, TTL, () => loadAladhan(tomorrow)),
   ]);
@@ -158,6 +181,6 @@ export async function getPrayerTimes(now = Date.now()): Promise<PrayerResponse> 
     times: toList(today, calcToday.value.times),
     tomorrowFajr: calcTomorrow.status === "fulfilled" ? toList(tomorrow, calcTomorrow.value.times)[0] : undefined,
     // Never include the key: errorMessage only gives things like "HTTP 401" or "timed out".
-    warning: key ? `London Unified timetable unavailable (${errorMessage(unifiedToday.reason)})` : undefined,
+    warning: `London Unified timetable unavailable (${errorMessage(unifiedToday.reason)})`,
   };
 }

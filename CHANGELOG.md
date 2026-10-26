@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-10-26: Prayer times fixed on the live site
+
+- **The live site showed calculated prayer times, a few minutes off,** because the London Unified Prayer Timetable's
+  server doesn't answer Vercel's data centres (it worked on the Mac, so it looked right there). The whole 2026
+  timetable is now saved in `src/data/prayer-times.json` and read from there, so the live site shows East London
+  Mosque's exact times (today Fajr 05:05, Dhuhr 11:50, Asr 14:15, Maghrib 16:48, Isha 18:15) without asking anyone.
+- `scripts/build-prayer-times.mjs` saves whole years from the timetable (needs `LONDON_PRAYER_TIMES_KEY` in `.env`).
+  2027 isn't published yet: run it in December and push. Until then, a day the file doesn't have is asked live, or
+  shown as calculated times with a note under them.
+
 ## 2026-10-26: Football news mixed, Fabrizio Romano as a news source, tasbih back to 0 at Fajr
 
 - **Fabrizio Romano is a football news source** like BBC Sport, Sky Sports and ESPN: all his posts (match news,

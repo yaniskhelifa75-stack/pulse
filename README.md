@@ -72,9 +72,12 @@ Features:
   top of the page (drifting clouds, falling rain or snow, sun, stars, fog, storm flashes; still under Reduce motion). From Open-Meteo
   (free, no key, credited on the page), kept for 15 minutes.
 - **Prayer times for London** beside the date (and in each section's side panel): today's times with the next prayer
-  highlighted and a countdown. With `LONDON_PRAYER_TIMES_KEY` in `.env` (and in Vercel) they follow the London Unified
-  Prayer Timetable from East London Mosque (free key: https://www.londonprayertimes.com/api/); without it, free
-  calculated times (Aladhan, Moonsighting Committee method, Standard Asr).
+  highlighted and a countdown. They follow the London Unified Prayer Timetable from East London Mosque, saved for the
+  whole year in `src/data/prayer-times.json` (its server doesn't answer Vercel, so the live site never asks it). Once a
+  year, when the next year's timetable is out (usually December), run `node scripts/build-prayer-times.mjs` (it needs
+  the free `LONDON_PRAYER_TIMES_KEY` in `.env`, https://www.londonprayertimes.com/api/) and push. For a day the file
+  doesn't have, Pulse asks the timetable live if it can, or else shows free calculated times (Aladhan, Moonsighting
+  Committee method, Standard Asr), a few minutes different, and says so under the times.
 - **Athkar** tab (and a small card at the bottom of the "All" tab): **أذكار الصباح** from Fajr until Asr and
   **أذكار المساء** from Asr until the next Fajr, picked by itself from London's prayer times (before / after 15:00 if
   they haven't loaded). You can switch by hand; that lasts until the next Fajr or Asr. Each dhikr is a card with its
