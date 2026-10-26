@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-10-26: Pulse reloads itself after an update
+
+- When an update goes live while Pulse is open, the phone can keep the old page, which then asks for script files
+  that no longer exist and crashes. Pulse now notices (a small script at the top of the page, before the app starts,
+  plus the safety nets) and **reloads itself once** to pick up the new version. If it already did so in the last
+  minute it doesn't again, so it can't loop; the usual "couldn't load" note or "Pulse was updated · Reload" shows
+  instead. Tested in Safari's and Chrome's engines by removing script files mid-visit.
+
 ## 2026-10-26: Safety nets, so one broken part can't take Pulse down
 
 - Each part of the page (weather, prayer times, the map, Live TV, Athkar, markets, scores, each tab's news, Gaming,

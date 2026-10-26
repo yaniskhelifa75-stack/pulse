@@ -4,9 +4,11 @@
 
 import { useEffect } from "react";
 import { reportError } from "@/components/Guard";
+import { isUpdateError, reloadForUpdate } from "@/lib/updateReload";
 
 export default function GlobalError({ error }: { error: Error & { digest?: string } }) {
   useEffect(() => {
+    if (isUpdateError(error) && reloadForUpdate()) return;
     reportError("Page frame", error);
   }, [error]);
 

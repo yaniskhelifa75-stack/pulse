@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Amiri, Space_Grotesk } from "next/font/google";
+import { UPDATE_RELOAD_SCRIPT } from "@/lib/updateReload";
 import "./globals.css";
 
 // Headline font. Next.js downloads it once and serves it from the app itself (no tracking, no extra requests).
@@ -35,6 +36,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" className={`${display.variable} ${arabic.variable}`}>
+      <head>
+        {/* Reloads once if the page is from before an update and its files are gone (see src/lib/updateReload.ts). */}
+        <script dangerouslySetInnerHTML={{ __html: UPDATE_RELOAD_SCRIPT }} />
+      </head>
       <body className="min-h-dvh bg-bg text-ink">{children}</body>
     </html>
   );

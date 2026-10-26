@@ -14,6 +14,7 @@ import { AthkarCard, AthkarView } from "./Athkar";
 import { BuildersView } from "./Builders";
 import { FootballNews, overviewFootball, showsAsPost } from "./FootballNews";
 import { GamingView, overviewGaming } from "./Gaming";
+import { isUpdateError } from "@/lib/updateReload";
 import { Guard, reportError } from "./Guard";
 import { ArrowRightIcon, CloseIcon, ExternalIcon, FocusIcon, PulseMark, RefreshIcon, SearchIcon } from "./Icons";
 import { LeadCard, LeadSkeleton, RowCard, RowSkeleton, ShowMore, TileCard, TileSkeleton } from "./NewsList";
@@ -172,7 +173,10 @@ export default function Dashboard() {
   // Errors outside any part's safety net (a button, a timer...) go to the server log too, so they can be fixed.
   useEffect(() => {
     const onError = (e: ErrorEvent) => reportError("Page script", e.error ?? e.message);
-    const onRejection = (e: PromiseRejectionEvent) => reportError("Page script (async)", e.reason);
+    // Update errors (files gone after an update) are handled by the reload script in the page's <head>.
+    const onRejection = (e: PromiseRejectionEvent) => {
+      if (!isUpdateError(e.reason)) reportError("Page script (async)", e.reason);
+    };
     window.addEventListener("error", onError);
     window.addEventListener("unhandledrejection", onRejection);
     return () => {

@@ -4,8 +4,11 @@
 // crashes, only that part is replaced by a short note with "Try again", and the rest of Pulse keeps working. The error
 // is sent to /api/client-error, which writes it to the server log, so a crash on the phone can be found and fixed.
 // Also reportError(), used for errors outside any part (see Dashboard and app/error.tsx).
+// If the crash is because the page is from before an update (its files are gone), Pulse reloads itself once instead
+// (src/lib/updateReload.ts).
 
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { isUpdateError, reloadForUpdate } from "@/lib/updateReload";
 
 let reported = 0;
 
@@ -43,14 +46,18 @@ interface Props {
   fallback?: (retry: () => void) => ReactNode;
 }
 
-export class Guard extends Component<Props, { failed: boolean }> {
-  state = { failed: false };
+export class Guard extends Component<Props, { failed: boolean; updating: boolean }> {
+  state = { failed: false, updating: false };
 
   static getDerivedStateFromError() {
     return { failed: true };
   }
 
   componentDidCatch(error: unknown, info: ErrorInfo) {
+    if (isUpdateError(error) && reloadForUpdate()) {
+      this.setState({ updating: true });
+      return;
+    }
     reportError(this.props.name, error, info.componentStack ?? undefined);
   }
 
@@ -59,6 +66,13 @@ export class Guard extends Component<Props, { failed: boolean }> {
   render() {
     if (!this.state.failed) return this.props.children;
     if (this.props.quiet) return null;
+    if (this.state.updating) {
+      return (
+        <div role="status" className="rounded-[14px] border border-line bg-surface/70 px-4 py-3 text-[13.5px] text-muted">
+          Updating Pulse…
+        </div>
+      );
+    }
     if (this.props.fallback) return this.props.fallback(this.retry);
     return (
       <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[14px] border border-line bg-surface/70 px-4 py-3 text-[13.5px] text-muted">
