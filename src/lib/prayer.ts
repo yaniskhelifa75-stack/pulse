@@ -8,74 +8,15 @@
 //   minutes different. Aladhan also gives the Islamic (Hijri) date.
 // All times are London clock times, so they follow GMT/BST by themselves.
 
-import saved from "@/data/prayer-times.json";
 import { cached } from "./cache";
 import { errorMessage, fetchJson } from "./http";
-import type { PrayerKey, PrayerResponse, PrayerTime } from "./types";
+import { TIMETABLE_LABEL, TZ, addDays, complete, londonDate, savedDay, toList, type DayTimes } from "./prayerTable";
+import type { PrayerResponse } from "./types";
 
-const TZ = "Europe/London";
+export { londonDate };
+
 const LONDON = { lat: 51.5074, lon: -0.1278 };
 const TTL = 6 * 60 * 60 * 1000; // a day's timetable doesn't change; 6 hours keeps memory tidy
-
-const PRAYERS: [PrayerKey, string][] = [
-  ["fajr", "Fajr"],
-  ["sunrise", "Sunrise"],
-  ["dhuhr", "Dhuhr"],
-  ["asr", "Asr"],
-  ["maghrib", "Maghrib"],
-  ["isha", "Isha"],
-];
-
-type DayTimes = Record<PrayerKey, string>;
-
-/** "2026-10-25" for the given moment, on London's calendar. */
-export function londonDate(ms: number): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(ms);
-}
-
-function addDays(date: string, days: number): string {
-  const [y, m, d] = date.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
-}
-
-/** "5:04", "05:04" or "05:04 (GMT)" -> "05:04"; anything else -> null. */
-function cleanTime(value: unknown): string | null {
-  const m = typeof value === "string" ? value.match(/(\d{1,2}):(\d{2})/) : null;
-  if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return null;
-  return `${m[1].padStart(2, "0")}:${m[2]}`;
-}
-
-/** The exact moment of a London clock time on a London date, allowing for GMT/BST. */
-function londonInstant(date: string, hhmm: string): string {
-  const [y, m, d] = date.split("-").map(Number);
-  const [hh, mm] = hhmm.split(":").map(Number);
-  const guess = Date.UTC(y, m - 1, d, hh, mm);
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-GB", {
-      timeZone: TZ,
-      hourCycle: "h23",
-      year: "numeric",
-      month: "numeric",
-      day: "numeric",
-      hour: "numeric",
-      minute: "numeric",
-    })
-      .formatToParts(guess)
-      .map((p) => [p.type, p.value]),
-  );
-  const shownInLondon = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute);
-  return new Date(guess - (shownInLondon - guess)).toISOString();
-}
-
-function complete(raw: Record<PrayerKey, unknown>): DayTimes {
-  const out = {} as DayTimes;
-  for (const [key] of PRAYERS) {
-    const t = cleanTime(raw[key]);
-    if (!t) throw new Error(`missing ${key} time`);
-    out[key] = t;
-  }
-  return out;
-}
 
 interface LondonUnifiedDay {
   date?: string;
@@ -85,17 +26,6 @@ interface LondonUnifiedDay {
   asr?: string;
   magrib?: string;
   isha?: string;
-}
-
-/** A day from the saved London Unified timetable, if the file has it. */
-function savedDay(date: string): DayTimes | null {
-  const row = (saved.days as Record<string, string[]>)[date];
-  if (!row || row.length !== PRAYERS.length) return null;
-  try {
-    return complete(Object.fromEntries(PRAYERS.map(([key], i) => [key, row[i]])) as Record<PrayerKey, string>);
-  } catch {
-    return null;
-  }
 }
 
 /** The London Unified timetable for a day: from the saved file, or else live from londonprayertimes.com. */
@@ -137,10 +67,6 @@ async function loadAladhan(date: string): Promise<{ times: DayTimes; hijri?: str
   };
 }
 
-function toList(date: string, times: DayTimes): PrayerTime[] {
-  return PRAYERS.map(([key, name]) => ({ key, name, time: times[key], at: londonInstant(date, times[key]) }));
-}
-
 export async function getPrayerTimes(now = Date.now()): Promise<PrayerResponse> {
   const today = londonDate(now);
   const tomorrow = addDays(today, 1);
@@ -167,7 +93,7 @@ export async function getPrayerTimes(now = Date.now()): Promise<PrayerResponse> 
     return {
       ...base,
       source: "london-unified",
-      sourceLabel: "London Unified Prayer Timetable",
+      sourceLabel: TIMETABLE_LABEL,
       times: toList(today, unifiedToday.value),
       tomorrowFajr: nextDay ? toList(tomorrow, nextDay)[0] : undefined,
     };

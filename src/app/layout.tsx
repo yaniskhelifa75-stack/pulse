@@ -25,6 +25,10 @@ const arabic = Amiri({
 export const metadata: Metadata = {
   title: "Pulse",
   description: "Your daily feeds in one place: football, AI, banking & markets, world news, gaming, prayer times and Athkar.",
+  // Added to the home screen, Pulse opens like an app (its own window, no browser bars) and works offline (public/sw.js).
+  manifest: "/manifest.webmanifest",
+  appleWebApp: { capable: true, title: "Pulse", statusBarStyle: "black" },
+  icons: { apple: "/icons/apple-touch-icon.png" },
 };
 
 export const viewport: Viewport = {

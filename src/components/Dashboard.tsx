@@ -9,8 +9,10 @@ import type { BuildersResponse, GamesResponse, MarketsResponse, NewsItem, NewsRe
 import { useFocusZones } from "@/lib/useFocusZones";
 import { useReducedMotion } from "@/lib/useReducedMotion";
 import { useSaved } from "@/lib/useSaved";
+import { readSnapshot, writeSnapshot } from "@/lib/snapshot";
 import { useSocial } from "@/lib/useSocial";
 import { AthkarCard, AthkarView } from "./Athkar";
+import { AppShell } from "./AppShell";
 import { BuildersView } from "./Builders";
 import { FootballNews, overviewFootball, showsAsPost } from "./FootballNews";
 import { GamingView, overviewGaming } from "./Gaming";
@@ -47,11 +49,23 @@ const BLURB: Record<SectionId, string> = {
   gaming: "GTA 6 and Rainbow Six Siege: what fans are finding, the rumours and what people post, plus new game releases.",
 };
 
-async function getJson<T>(path: string, force: boolean): Promise<T> {
+/**
+ * An API answer, and when it was saved if it's the offline helper's last copy rather than a fresh one (no internet:
+ * see public/sw.js), so the page can say "offline" and how old it is.
+ */
+async function getJson<T>(path: string, force: boolean): Promise<{ data: T; savedAt: number | null }> {
   const res = await fetch(force ? `${path}?refresh=1` : path, { cache: "no-store" });
+  // Signed out (the session ended): back to the password page.
+  if (res.status === 401) window.location.assign("/login");
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return (await res.json()) as T;
+  const data = (await res.json()) as T;
+  const savedAt = Number(res.headers.get("x-pulse-saved-at")) || null;
+  if (!savedAt) writeSnapshot(path, data);
+  return { data, savedAt };
 }
+
+/** The news, scores and markets last seen, kept for 3 days (src/lib/snapshot.ts). */
+const SNAPSHOT_AGE = 3 * 86_400_000;
 
 function tabLabel(t: Tab): string {
   if (t === "all") return "All";
@@ -132,7 +146,7 @@ export default function Dashboard() {
 
   const loadScores = useCallback(async (force = false) => {
     try {
-      setScores(await getJson<ScoresResponse>("/api/scores", force));
+      setScores((await getJson<ScoresResponse>("/api/scores", force)).data);
       setErrors((e) => ({ ...e, scores: undefined }));
     } catch (err) {
       setErrors((e) => ({ ...e, scores: (err as Error).message }));
@@ -142,20 +156,26 @@ export default function Dashboard() {
   const loadAll = useCallback(
     async (force = false) => {
       setLoading(true);
-      const run = async <T,>(key: "news" | "markets", path: string, set: (v: T) => void) => {
+      // "fresh", or the time of the offline copy that was shown, or false if nothing came back.
+      const run = async <T,>(key: "news" | "markets", path: string, set: (v: T) => void): Promise<"fresh" | number | false> => {
         try {
-          set(await getJson<T>(path, force));
-          setErrors((e) => ({ ...e, [key]: undefined }));
+          const { data, savedAt } = await getJson<T>(path, force);
+          set(data);
+          setErrors((e) => ({ ...e, [key]: savedAt ? "offline" : undefined }));
+          return savedAt ?? "fresh";
         } catch (err) {
           setErrors((e) => ({ ...e, [key]: (err as Error).message }));
+          return false;
         }
       };
-      await Promise.all([
+      const [newsGot] = await Promise.all([
         run<NewsResponse>("news", "/api/news", setNews),
         run<MarketsResponse>("markets", "/api/markets", setMarkets),
         loadScores(force),
       ]);
-      setUpdatedAt(Date.now());
+      // Offline: say how old the copy on screen is, not "just now".
+      if (newsGot === "fresh") setUpdatedAt(Date.now());
+      else if (typeof newsGot === "number") setUpdatedAt(newsGot);
       setNow(Date.now());
       setLoading(false);
     },
@@ -185,9 +205,19 @@ export default function Dashboard() {
     };
   }, []);
 
-  // First load, the 5-minute auto-refresh, and a clock tick so "5m ago" stays correct.
+  // First load, the 5-minute auto-refresh, and a clock tick so "5m ago" stays correct. The news, scores and markets
+  // last seen on this phone show straight away (and with no internet) while fresh ones load.
   useEffect(() => {
     setNow(Date.now());
+    const lastNews = readSnapshot<NewsResponse>("/api/news", SNAPSHOT_AGE);
+    const lastScores = readSnapshot<ScoresResponse>("/api/scores", SNAPSHOT_AGE);
+    const lastMarkets = readSnapshot<MarketsResponse>("/api/markets", SNAPSHOT_AGE);
+    if (lastNews) {
+      setNews(lastNews.value);
+      setUpdatedAt(lastNews.at);
+    }
+    if (lastScores) setScores(lastScores.value);
+    if (lastMarkets) setMarkets(lastMarkets.value);
     void loadAll();
     const refresh = setInterval(() => void refreshAll(), AUTO_REFRESH_MS);
     const tick = setInterval(() => setNow(Date.now()), 30_000);
@@ -475,6 +505,7 @@ export default function Dashboard() {
               <Reader state={reader.state} now={now} isSaved={isSaved} onToggleSave={toggle} onGo={reader.go} onClose={reader.close} />
             </Guard>
           ) : null}
+          <AppShell />
           {matchSheet.state ? (
             <Guard name="The match page" fallback={() => <OpenFailed what="match" onClose={matchSheet.close} />}>
               <MatchSheet state={matchSheet.state} now={now} onClose={matchSheet.close} />
@@ -649,7 +680,7 @@ function Overview(
   const liveCount = scores?.matches.filter((m) => m.state === "in").length ?? 0;
   const transfers = useSocial<TransfersResponse>("/api/transfers", refreshTick);
   const trustedWorld = useSocial<TrustedResponse>("/api/trusted?section=world", refreshTick);
-  const weather = useSocial<WeatherResponse>("/api/weather", refreshTick);
+  const weather = useSocial<WeatherResponse>("/api/weather", refreshTick, 3 * 3_600_000); // old weather isn't worth showing
   // The map shows the major news: World & Politics (with Reuters, The Economist and Bellingcat), plus Markets
   // stories that name a country.
   const world = feeds.get("world");
@@ -676,7 +707,9 @@ function Overview(
           <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[14px] text-muted">
             <span className="inline-flex items-center gap-2">
               <span className="neon-dot" aria-hidden />
-              {updatedAt ? `Updated ${timeAgo(new Date(updatedAt).toISOString(), now)}` : "Loading your feeds…"}
+              {updatedAt
+                ? `Updated ${timeAgo(new Date(updatedAt).toISOString(), now)}${errors.news ? " · offline, showing the last copy" : ""}`
+                : "Loading your feeds…"}
             </span>
             <span>Refreshes every 5 min</span>
             {liveCount > 0 ? (

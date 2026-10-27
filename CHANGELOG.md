@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-10-27: Works offline, opens instantly
+
+- **Works with no internet.** An offline helper (`public/sw.js`, a service worker) keeps the app on the phone: its
+  files are served from the phone, the page opens from the phone and refreshes in the background, and data falls back
+  to the last copy when there's no connection. Athkar, duas and the tasbih are part of the app, so they always work;
+  prayer times come from the year's London Unified timetable that's now part of the app too (`src/lib/prayerTable.ts`),
+  so they're right every day, offline. The news shows the last copy with "offline, showing the last copy".
+- **Opens instantly.** The last news, scores, markets, weather and each tab's blocks are kept on the phone
+  (`src/lib/snapshot.ts`) and shown straight away, then swapped for fresh ones in the background. Tested: news cards
+  on screen in about 0.2 s when reopening (they used to wait for the server), and Pulse opens in about 0.1 s offline.
+- **Faster server after a quiet spell.** All the news, Transfers, AI, Gaming and the trusted-sources blocks are kept in
+  Next.js's server cache (`src/lib/serverCache.ts`), which on Vercel survives a server going to sleep: the news came
+  back in 0.08 s after a restart instead of 6.5 s. The Refresh button still gets a brand-new copy.
+- **Home-screen app:** a manifest and icons, so "Add to Home Screen" gives Pulse its own window and icon. When a new
+  version is found in the background, a small note offers **Reload**; otherwise it shows the next time Pulse opens.
+- If the session ends, Pulse goes back to the password page instead of showing empty boxes.
+
 ## 2026-10-26: Pulse reloads itself after an update
 
 - When an update goes live while Pulse is open, the phone can keep the old page, which then asks for script files

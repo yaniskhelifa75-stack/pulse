@@ -131,6 +131,9 @@ Features:
   The overview's Football block mixes in this week's transfers too (HERE WE GO first). See "Trusted sources" below.
   Tapping one of Fabrizio Romano's posts opens X's own embedded copy of it in the reader (X's official embed, "do not
   track" on), so his videos play inside Pulse; long posts also show Pulse's full text under it.
+- **Works offline and opens instantly:** `public/sw.js` (only in the live app) keeps the app on the phone, the last
+  data is kept too (`src/lib/snapshot.ts`), and slow answers are kept in the server cache (`src/lib/serverCache.ts`).
+  Add Pulse to the Home Screen (Safari's Share button → Add to Home Screen) to use it like an app.
 - **Search** box at the top (press `/` to jump to it). It searches the section you're in, or every section on the
   "All" and "Athkar" tabs.
 - **Filter by section** with the tabs under the search box. `j` / `k` also move between stories on the page.

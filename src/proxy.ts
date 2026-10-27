@@ -24,6 +24,7 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Everything except the login page itself and the files it needs to show.
-  matcher: ["/((?!_next/static|_next/image|icon\\.svg|login|api/login).*)"],
+  // Everything except the login page itself and the files it needs to show, and the app's offline helper, manifest
+  // and home-screen icons (no data in them; the phone fetches them on its own).
+  matcher: ["/((?!_next/static|_next/image|icon\\.svg|icons/|sw\\.js|manifest\\.webmanifest|login|api/login).*)"],
 };
