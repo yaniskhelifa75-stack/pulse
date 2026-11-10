@@ -108,7 +108,11 @@ async function data(event) {
   const hit = await cache.match(request);
   if (!hit) return network; // nothing kept yet: wait for the server as usual
   event.waitUntil(network.catch(() => {}));
+  // The Refresh button asked for a brand-new copy: wait for it (the last copy only if there's no internet), so a
+  // slow answer isn't swapped for the old one and shown as "offline".
+  const asked = new URL(request.url).searchParams.get("refresh") === "1";
   try {
+    if (asked) return await network;
     return await Promise.race([network, new Promise((_, reject) => setTimeout(() => reject(new Error("slow")), DATA_WAIT_MS))]);
   } catch {
     return hit; // no internet, or the server is too slow: the last copy

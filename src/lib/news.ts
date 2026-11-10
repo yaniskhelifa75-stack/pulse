@@ -18,6 +18,9 @@ const FEED_TTL = 4 * 60 * 1000; // keep each feed for 4 minutes (the page refres
 // The Guardian's list: 10 minutes, so a whole day stays well inside its 500 free calls. Its cache name doesn't start
 // with "news:", so the Refresh button (which clears "news:...") doesn't spend extra calls on it.
 const GUARDIAN_TTL = 10 * 60 * 1000;
+// The page never waits longer than this for one source. A slower one (Rockstar Intel can take 15 s) shows its last good
+// copy, or sits this round out, while its download carries on in the background and is ready for the next refresh.
+const SOURCE_WAIT_MS = 4_000;
 
 type RssItem = Parser.Item & {
   "media:content"?: { $?: { url?: string; medium?: string; type?: string } } | { $?: { url?: string } }[];
@@ -117,7 +120,7 @@ function gameIn(title: string, games: GameId[]): GameId | undefined {
 }
 
 async function loadRss(src: SourceDef & { kind: "rss" }, section: SectionDef["id"]): Promise<NewsItem[]> {
-  const xml = trimFeed(await fetchText(src.url));
+  const xml = trimFeed(await fetchText(src.url, { timeoutMs: src.timeoutMs }));
   const feed = await parser.parseString(xml);
   const items: NewsItem[] = [];
   for (const it of feed.items ?? []) {
@@ -253,6 +256,40 @@ function loadSource(src: SourceDef, section: SectionDef["id"]): Promise<NewsItem
   });
 }
 
+/** Each source's last good list, kept for when it's slow or down (this server's memory only). */
+const lastGood = new Map<string, NewsItem[]>();
+
+class SlowSourceError extends Error {
+  constructor() {
+    super(`slow (over ${SOURCE_WAIT_MS / 1000} s), will be ready at the next refresh`);
+  }
+}
+
+/**
+ * loadSource, but never waiting more than SOURCE_WAIT_MS: a slow or failing source gives its last good list instead
+ * (with a note why), so one slow website can't hold up all the news. `note` is set when the list isn't fresh.
+ */
+async function loadSourceInTime(src: SourceDef, section: SectionDef["id"]): Promise<{ items: NewsItem[]; note?: string }> {
+  const job = loadSource(src, section).then((items) => {
+    lastGood.set(src.id, items);
+    return items;
+  });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new SlowSourceError()), SOURCE_WAIT_MS);
+  });
+  try {
+    return { items: await Promise.race([job, late]) };
+  } catch (err) {
+    job.catch(() => {}); // still running (or failed): fine, nobody is waiting for it now
+    const kept = lastGood.get(src.id);
+    if (kept && !(err instanceof GuardianKeyError)) return { items: kept, note: `${errorMessage(err)}; showing its last copy` };
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // ---------- putting it together ----------
 
 function newestFirst(items: NewsItem[]): NewsItem[] {
@@ -300,14 +337,14 @@ function keepRecentPerGame(sorted: NewsItem[], max: number, days?: number): News
 }
 
 async function loadSection(section: SectionDef): Promise<SectionFeed> {
-  const results = await Promise.allSettled(section.sources.map((s) => loadSource(s, section.id)));
+  const results = await Promise.allSettled(section.sources.map((s) => loadSourceInTime(s, section.id)));
   const sources: SourceStatus[] = [];
   let items: NewsItem[] = [];
   results.forEach((r, i) => {
     const s = section.sources[i];
     if (r.status === "fulfilled") {
-      items = items.concat(r.value);
-      sources.push({ id: s.id, name: s.name, homepage: s.homepage, ok: true, count: r.value.length });
+      items = items.concat(r.value.items);
+      sources.push({ id: s.id, name: s.name, homepage: s.homepage, ok: true, count: r.value.items.length, ...(r.value.note ? { error: r.value.note } : {}) });
     } else {
       const hint = r.reason instanceof GuardianKeyError ? r.reason.hint : undefined;
       sources.push({ id: s.id, name: s.name, homepage: s.homepage, ok: false, count: 0, error: errorMessage(r.reason), ...(hint ? { hint } : {}) });

@@ -7,9 +7,10 @@ export type SourceKind =
   /**
    * An RSS feed. `game`: every story in it is about that game (tagged with it). `keepGames`: only stories whose
    * headline names one of these games are kept (general gaming sites). `voice`: fan site, the game's makers or a big
-   * gaming site (the Gaming tab shows the community first).
+   * gaming site (the Gaming tab shows the community first). `timeoutMs`: how long to wait for a slow site (10 s if not
+   * set); the page never waits that long for it (see src/lib/news.ts), the download just finishes in the background.
    */
-  | { kind: "rss"; url: string; game?: GameId; keepGames?: GameId[]; voice?: GameVoice }
+  | { kind: "rss"; url: string; game?: GameId; keepGames?: GameId[]; voice?: GameVoice; timeoutMs?: number }
   /** ESPN's public JSON news endpoint (ESPN's RSS feeds block automated readers). */
   | { kind: "espn-news"; leagues: string[] }
   /** Hacker News, via its official Algolia search API. */
@@ -104,7 +105,7 @@ export const SECTIONS: SectionDef[] = [
     maxItems: 90,
     recentDays: 14,
     sources: [
-      { id: "rockstar-intel", name: "Rockstar Intel", homepage: "https://www.rockstarintel.com/", kind: "rss", url: "https://www.rockstarintel.com/feed", keepGames: ["gta6"], voice: "community" },
+      { id: "rockstar-intel", name: "Rockstar Intel", homepage: "https://www.rockstarintel.com/", kind: "rss", url: "https://rockstarintel.com/feed/", keepGames: ["gta6"], voice: "community", timeoutMs: 25_000 },
       { id: "gtaboom", name: "GTA BOOM", homepage: "https://www.gtaboom.com/", kind: "rss", url: "https://www.gtaboom.com/feed", keepGames: ["gta6"], voice: "community" },
       { id: "dexerto-gta", name: "Dexerto GTA", homepage: "https://www.dexerto.com/gta/", kind: "rss", url: "https://www.dexerto.com/gta/feed/", keepGames: ["gta6"], voice: "community" },
       { id: "dexerto-r6", name: "Dexerto Siege", homepage: "https://www.dexerto.com/rainbow-six/", kind: "rss", url: "https://www.dexerto.com/rainbow-six/feed/", game: "r6", voice: "community" },

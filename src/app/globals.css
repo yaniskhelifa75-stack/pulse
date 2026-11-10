@@ -390,7 +390,9 @@
     inset: 0;
     transform: translateX(-100%);
     background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.07), transparent);
-    animation: shimmer 1.5s ease-in-out infinite;
+    /* 10 sweeps (15 s), then a still placeholder: pictures further down only load when scrolled to, and their
+       placeholders used to sweep forever off screen. */
+    animation: shimmer 1.5s ease-in-out 10;
   }
 
   /* ---------- live match dot: a solid dot with a ring that pings outwards ---------- */
@@ -968,7 +970,14 @@
     animation: pulse-trace 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
   }
   .logo-glow {
+    opacity: 0.4;
     animation: logo-beat 2.4s ease-out infinite;
+  }
+  /* It beats only while Pulse is fetching (the header has data-busy then), and rests otherwise: running all the time,
+     this one animation was most of the work the page did while you just read. */
+  header:not([data-busy]) .pulse-trace,
+  header:not([data-busy]) .logo-glow {
+    animation: none;
   }
 
   /* ---------- prayer times panel (components/PrayerTimes.tsx) ----------
@@ -1734,6 +1743,9 @@
     box-shadow: 0 0 8px var(--accent);
     animation: map-pulse 2.4s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
     animation-delay: calc(var(--i, 0) * -0.37s);
+  }
+  .map-box[data-offscreen] .map-marker__pulse {
+    animation-play-state: paused;
   }
   .map-legend-ring {
     display: inline-block;

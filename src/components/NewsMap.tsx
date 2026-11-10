@@ -217,7 +217,13 @@ export function NewsMap({
     setBoxW(el.clientWidth);
     const ro = new ResizeObserver(() => setBoxW(el.clientWidth));
     ro.observe(el);
-    return () => ro.disconnect();
+    // The "new" rings ripple only while the map is on screen (scrolled away, they'd keep the phone busy for nothing).
+    const io = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver(([e]) => el.toggleAttribute("data-offscreen", !e.isIntersecting));
+    io?.observe(el);
+    return () => {
+      ro.disconnect();
+      io?.disconnect();
+    };
   }, []);
 
   const windowMs = MAP_RANGES.find((r) => r.id === range)?.ms ?? MAP_RANGES[1].ms;

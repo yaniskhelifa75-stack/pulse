@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-10-30: Faster, fresher news and a calmer page
+
+- **The news is always today's.** After Pulse sat closed for a while, the server could hand back its kept copy from
+  days ago (it gave news from 27 October on 30 October), shown as "Updated just now". A kept copy more than 3 times its
+  normal age is now never shown: Pulse waits for a fresh one (`src/lib/serverCache.ts`).
+- **One slow website can't hold up the news.** Rockstar Intel now takes about 15 s to answer, and every news load
+  waited for it. Each source now gets 4 s; a slower one shows its last good copy (the source's hover note says so)
+  while its download finishes in the background for next time (`src/lib/news.ts`). Rockstar Intel's feed address is
+  its real one now, skipping two slow redirects (`src/lib/sources.ts`). Opening Pulse with nothing kept: news on
+  screen in 4.5 s instead of 11.5 s. The Refresh button: 3.4 s instead of 10.4 s.
+- **Refresh really refreshes on the phone app.** The offline helper used to give up after 8 s and quietly show the old
+  copy; for the Refresh button it now waits for the new one (`public/sw.js`).
+- **Less work while you read.** The logo's heartbeat now beats only while Pulse is fetching, picture placeholders stop
+  shimmering after 15 s, and the map's "new" rings pause when the map is scrolled away. Idle work on the page halved
+  (0.74 s to 0.35 s of processing every 10 s on the Mac).
+- **Local dev server fixed:** an out-of-date build cache made the page fail with a font error; it was moved aside and
+  rebuilt. Backups of every changed file: `~/Projects/Pulse-backups/2026-10-30-news-lag-fix/`.
+- Still empty: Gaming's "New releases" needs the free `RAWG_API_KEY` in `.env`.
+
 ## 2026-10-27: Works offline, opens instantly
 
 - **Works with no internet.** An offline helper (`public/sw.js`, a service worker) keeps the app on the phone: its

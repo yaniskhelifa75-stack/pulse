@@ -363,7 +363,7 @@ export default function Dashboard() {
           </div>
 
           <div className="relative z-10" inert={sheetOpen}>
-            <header className="glass sticky top-0 z-30">
+            <header className="glass sticky top-0 z-30" data-busy={loading ? "" : undefined}>
               <div className="mx-auto max-w-7xl px-4 sm:px-6">
                 <div className="flex h-16 items-center gap-2.5 sm:gap-3">
                   <button type="button" onClick={() => goTo("all")} className="flex shrink-0 items-center gap-2.5 rounded-xl" aria-label="Pulse, go to overview">
@@ -653,7 +653,7 @@ function SourceLine({ feed }: { feed: SectionFeed }) {
       {feed.sources.map((s, i) => (
         <span key={s.id}>
           {i > 0 ? " · " : ""}
-          <span className={s.ok ? "" : "text-down line-through"} title={s.ok ? `${s.count} items` : `Not loading: ${s.hint ?? s.error}`}>
+          <span className={s.ok ? "" : "text-down line-through"} title={s.ok ? `${s.count} items${s.error ? ` (${s.error})` : ""}` : `Not loading: ${s.hint ?? s.error}`}>
             {s.name}
           </span>
         </span>
