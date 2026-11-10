@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-11-10: Alarms that ring like the Clock app
+
+- **Real ringing through Apple's Clock app.** Notifications only sound once, so a "Pulse Alarms" Shortcut on the iPhone
+  now copies the next 24 hours of alarms (prayer alerts and your own) into the Clock app as real alarms: loud, with
+  snooze, through Silent mode. It runs every night (an automation at 00:05) and whenever you tap **Send to Clock** in
+  the alarms page.
+- New private alarm list for the Shortcut, `/api/alarms/clock?key=…` (one line per alarm, "Pulse Fajr 05:17"), protected
+  by its own key `PULSE_CLOCK_KEY` instead of the password, since a Shortcut can't sign in (`src/app/api/alarms/clock/`,
+  `src/proxy.ts`). The alarms page shows the link (**Copy Shortcut link**) and the setup steps.
+- Checked: without the key, or with a wrong one, the list answers 401 even with the password lock on; with the right
+  key it answers. The new card at phone and computer sizes, no sideways scroll.
+
 ## 2026-11-10: Pulse updates itself on the phone
 
 - **New versions now reach the phone by themselves.** The offline helper opens Pulse from the copy kept on the phone,

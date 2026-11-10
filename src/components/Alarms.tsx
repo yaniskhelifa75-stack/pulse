@@ -453,6 +453,113 @@ function MyAlarms({ settings, disabled, onEdit }: { settings: AlarmSettings; dis
 
 // ---------- the sheet ----------
 
+// ---------- ringing like the Clock app: the iPhone Shortcut ----------
+
+/** Opens the "Pulse Alarms" Shortcut, which copies the next 24 hours of alarms into the Clock app. */
+const RUN_SHORTCUT = "shortcuts://run-shortcut?name=Pulse%20Alarms";
+
+/**
+ * A web app can only send notifications (one sound). Real ringing comes from Apple's Clock app: a Shortcut on the
+ * iPhone reads Pulse's private alarm list (/api/alarms/clock) and adds each one as a Clock alarm, every night and
+ * whenever you tap "Send to Clock".
+ */
+function ClockShortcut({ clockUrl }: { clockUrl: string | null }) {
+  const titleId = useId();
+  const [copied, setCopied] = useState<"yes" | "no" | null>(null);
+
+  const copy = async () => {
+    if (!clockUrl) return;
+    try {
+      await navigator.clipboard.writeText(clockUrl);
+      setCopied("yes");
+    } catch {
+      setCopied("no");
+    }
+  };
+
+  return (
+    <section aria-labelledby={titleId}>
+      <SectionTitle id={titleId}>Ring like the Clock app</SectionTitle>
+      <div className="space-y-4 text-[14px] leading-relaxed text-muted">
+        <p>
+          Notifications only sound once. To make your alarms ring like Apple&apos;s alarm (loud, with snooze, even in Silent
+          mode), a Shortcut on your iPhone copies the next 24 hours of them into the <b className="text-ink">Clock</b> app,
+          every night and whenever you tap <b className="text-ink">Send to Clock</b>. In Clock they&apos;re named
+          &quot;Pulse Fajr&quot;, &quot;Pulse Gym&quot;, and so on.
+        </p>
+        {clockUrl ? (
+          <div className="flex flex-wrap gap-2">
+            <a href={RUN_SHORTCUT} className="cta h-10 px-4 text-[14px]">
+              Send to Clock
+            </a>
+            <button type="button" onClick={() => void copy()} className="pill h-10 px-4 text-[14px]">
+              {copied === "yes" ? "Link copied" : "Copy Shortcut link"}
+            </button>
+          </div>
+        ) : (
+          <p className="alarm-banner">The Shortcut link appears here once alarms are set up on the server.</p>
+        )}
+        {copied === "no" && clockUrl ? (
+          <label className="block space-y-1">
+            <span className="text-[12.5px]">Copying didn&apos;t work here: select the link and copy it.</span>
+            <input readOnly value={clockUrl} onFocus={(e) => e.currentTarget.select()} className="alarm-input w-full font-mono text-[12px]" />
+          </label>
+        ) : null}
+        <p className="text-[12.5px] text-faint">
+          The link is private: anyone with it can see your alarm times (nothing else). After changing your alarms here, tap
+          Send to Clock.
+        </p>
+        <details className="alarm-steps rounded-[14px] border border-line px-4 py-3">
+          <summary className="cursor-pointer font-medium text-ink">How to set it up (once, about 5 minutes)</summary>
+          <ol className="mt-3 list-decimal space-y-2.5 pl-5">
+            <li>
+              Tap <b className="text-ink">Copy Shortcut link</b> above.
+            </li>
+            <li>
+              Open the <b className="text-ink">Shortcuts</b> app, tap <b className="text-ink">+</b>, and name the new shortcut{" "}
+              <b className="text-ink">Pulse Alarms</b> (exactly, so the Send to Clock button finds it).
+            </li>
+            <li>
+              Add <b className="text-ink">Find Alarms</b>. Tap <b className="text-ink">Add Filter</b> and set it to{" "}
+              <b className="text-ink">Label · begins with · Pulse</b>.
+            </li>
+            <li>
+              Add <b className="text-ink">Delete Alarms</b> (it deletes the alarms just found: yesterday&apos;s Pulse ones).
+            </li>
+            <li>
+              Add <b className="text-ink">Get Contents of URL</b> and paste the link as the URL.
+            </li>
+            <li>
+              Add <b className="text-ink">Split Text</b> (it splits the contents by New Lines).
+            </li>
+            <li>
+              Add <b className="text-ink">Repeat with Each</b> (each item in Split Text).
+            </li>
+            <li>
+              Inside the repeat, add <b className="text-ink">Add Alarm</b>. Tap its time and pick{" "}
+              <b className="text-ink">Repeat Item</b>; tap its name and pick <b className="text-ink">Repeat Item</b> again.
+              Leave Repeat off.
+            </li>
+            <li>
+              In the iPhone&apos;s <b className="text-ink">Settings</b> app: Apps → Shortcuts → Advanced → turn on{" "}
+              <b className="text-ink">Allow Deleting Without Confirmation</b>.
+            </li>
+            <li>
+              Back in Shortcuts, run Pulse Alarms once (▶) and tap <b className="text-ink">Always Allow</b> when it asks. Your
+              alarms appear in the Clock app.
+            </li>
+            <li>
+              Make it run every night: Shortcuts → <b className="text-ink">Automation</b> → <b className="text-ink">+</b> →{" "}
+              <b className="text-ink">Time of Day</b> → 00:05, Daily → <b className="text-ink">Run Immediately</b> → Next →
+              pick <b className="text-ink">Pulse Alarms</b>.
+            </li>
+          </ol>
+        </details>
+      </div>
+    </section>
+  );
+}
+
 export function AlarmsSheet({ state, onClose }: { state: { closing: boolean }; onClose: () => void }) {
   const now = useClock();
   const { data, status, savedAt, saving, error, setError, edit, reload, sendTest } = useAlarms(true);
@@ -605,13 +712,14 @@ export function AlarmsSheet({ state, onClose }: { state: { closing: boolean }; o
           <>
             <PrayerAlerts settings={data.settings} prayer={prayer} now={now} disabled={locked} onEdit={edit} />
             <MyAlarms settings={data.settings} disabled={locked} onEdit={edit} />
+            <ClockShortcut clockUrl={data.configured ? (data.clockUrl ?? null) : null} />
           </>
         ) : null}
 
         <p className="border-t border-line pt-5 text-[12.5px] leading-relaxed text-faint">
-          Alarms arrive as notifications: your iPhone plays its normal notification sound once and shows the alarm on the
-          lock screen. It doesn&apos;t keep ringing like the Clock app, and Silent mode or a Focus can mute it. They need Pulse
-          on the Home Screen (iOS 16.4 or later) and the internet. Prayer times follow the London Unified Prayer Timetable.
+          Notifications: your iPhone plays its normal notification sound once and shows the alarm on the lock screen; Silent
+          mode or a Focus can mute them. They need Pulse on the Home Screen (iOS 16.4 or later) and the internet. For real
+          ringing, use the Clock app Shortcut above. Prayer times follow the London Unified Prayer Timetable.
         </p>
       </div>
     </Sheet>

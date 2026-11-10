@@ -15,7 +15,7 @@ import type { AlarmSettings, AlarmsResponse } from "../types";
 import { alarmConfig, type AlarmConfig } from "./config";
 import { pushAll, type PushMessage, type PushResult } from "./push";
 import { MAX_DELAY_MS, Timer, type FireBody } from "./qstash";
-import { ALARM_PRAYERS, DEFAULT_SETTINGS, dueAt, nextDue, occurrences, type DayTimesLookup, type Occurrence } from "./schedule";
+import { ALARM_PRAYERS, DEFAULT_SETTINGS, dueAt, londonClock, nextDue, occurrences, type DayTimesLookup, type Occurrence } from "./schedule";
 import { AlarmStore, type AlarmState, type Chain, type Device } from "./store";
 
 const LATE_MS = 15 * 60_000;
@@ -141,11 +141,40 @@ async function respond(ctx: Ctx, state: AlarmState, now: number): Promise<Alarms
     settings: state.settings,
     devices: state.devices.length,
     next,
+    clockUrl: clockUrl(ctx.config),
   };
 }
 
 export function notConfiguredResponse(): AlarmsResponse {
-  return { configured: false, missing: alarmConfig().missing, publicKey: null, settings: structuredClone(DEFAULT_SETTINGS), devices: 0, next: [] };
+  return { configured: false, missing: alarmConfig().missing, publicKey: null, settings: structuredClone(DEFAULT_SETTINGS), devices: 0, next: [], clockUrl: null };
+}
+
+// ---------- the iPhone Shortcut that copies the alarms into the Clock app ----------
+
+/** The private link the "Pulse Alarms" Shortcut reads (shown only behind the password), or null without a key. */
+function clockUrl(config: AlarmConfig): string | null {
+  const key = process.env.PULSE_CLOCK_KEY?.trim();
+  return key && config.siteUrl ? `${config.siteUrl}/api/alarms/clock?key=${encodeURIComponent(key)}` : null;
+}
+
+/** The alarm's name in the Clock app: the prayer, or your alarm's name without digits (so only its time is read as one). */
+function clockName(o: Occurrence): string {
+  if (o.prayer) return ALARM_PRAYERS.find(([p]) => p === o.prayer)?.[1] ?? "Prayer";
+  return o.title.replace(/[0-9:.]/g, " ").replace(/\s+/g, " ").trim() || "Alarm";
+}
+
+/**
+ * GET /api/alarms/clock: everything due in the next 24 hours, one line each ("Pulse Fajr 05:17"), soonest first. The
+ * Shortcut deletes the Clock alarms whose label begins with "Pulse" and adds one per line, each ringing at the time on
+ * its line (the next time the clock shows it, which is within the 24 hours).
+ */
+export async function clockLines(now = Date.now()): Promise<string[]> {
+  const ctx = context();
+  const { state } = await ctx.store.read();
+  const day = 86_400_000;
+  return occurrences(state.settings, now, await dayTimesFrom(state.settings, now), 2)
+    .filter((o) => o.at - now < day)
+    .map((o) => `Pulse ${clockName(o)} ${londonClock(o.at)}`);
 }
 
 // ---------- what the routes call ----------

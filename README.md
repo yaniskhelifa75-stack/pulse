@@ -186,6 +186,25 @@ the timer back if it went missing. `/api/alarms/fire` and `/rearm` aren't behind
 they only accept calls carrying QStash's signature. Everything else stays behind the password. The code is in
 `src/lib/alarms/`, the page in `src/components/Alarms.tsx`, and the notifications are shown by `public/sw.js`.
 
+### Ringing like the Clock app (the "Pulse Alarms" Shortcut)
+
+A web app can only send notifications. To make the alarms **ring like Apple's alarm** (loud, snooze, through Silent
+mode), a Shortcut on the iPhone copies them into the **Clock** app as real alarms, named "Pulse Fajr", "Pulse Gym", etc.
+
+- It reads `/api/alarms/clock?key=…`: plain text, one line per alarm due in the next 24 hours ("Pulse Fajr 05:17").
+  It isn't behind the password (a Shortcut can't sign in); the private key `PULSE_CLOCK_KEY` (in `.env` and Vercel) is
+  in the link instead, which Pulse shows only inside the alarms page (**Copy Shortcut link**). The link reveals alarm
+  times only. To cut off an old link, change `PULSE_CLOCK_KEY` in Vercel and redeploy, then copy the new link.
+- The Shortcut (built once on the iPhone; the steps are in the alarms page under "How to set it up"):
+  **Find Alarms** (Label begins with "Pulse") → **Delete Alarms** → **Get Contents of URL** (the link) → **Split Text**
+  (New Lines) → **Repeat with Each** → **Add Alarm** (time and name: Repeat Item). It needs Settings → Apps →
+  Shortcuts → Advanced → **Allow Deleting Without Confirmation**, and an automation (Time of Day, 00:05, Daily, Run
+  Immediately) so it runs every night.
+- **Send to Clock** in the alarms page runs it at once (`shortcuts://run-shortcut?name=Pulse%20Alarms`): use it after
+  changing your alarms.
+- Your own alarms' names lose any digits in Clock (so only the alarm's time is read as a time). The notifications keep
+  working alongside.
+
 ## The Guardian (needs a free key)
 
 The Guardian's free developer key (personal, non-commercial use, up to 500 calls a day) lets Pulse show its world

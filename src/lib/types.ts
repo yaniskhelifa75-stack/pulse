@@ -539,4 +539,6 @@ export interface AlarmsResponse {
   devices: number;
   /** The next few alarms due, soonest first. */
   next: { at: string; title: string; kind: "prayer" | "alarm" }[];
+  /** The private link the iPhone "Pulse Alarms" Shortcut reads to copy the alarms into the Clock app, or null. */
+  clockUrl: string | null;
 }
