@@ -25,6 +25,8 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // Everything except the login page itself and the files it needs to show, and the app's offline helper, manifest
-  // and home-screen icons (no data in them; the phone fetches them on its own).
-  matcher: ["/((?!_next/static|_next/image|icon\\.svg|icons/|sw\\.js|manifest\\.webmanifest|login|api/login).*)"],
+  // and home-screen icons (no data in them; the phone fetches them on its own). Also not the two alarm routes QStash
+  // calls (api/alarms/fire and api/alarms/rearm): QStash has no cookie, so they check its signature instead. Every
+  // other /api/alarms route stays behind the password.
+  matcher: ["/((?!_next/static|_next/image|icon\\.svg|icons/|sw\\.js|manifest\\.webmanifest|login|api/login|api/alarms/fire|api/alarms/rearm).*)"],
 };

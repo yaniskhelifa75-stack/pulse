@@ -138,9 +138,53 @@ Features:
   "All" and "Athkar" tabs.
 - **Filter by section** with the tabs under the search box. `j` / `k` also move between stories on the page.
 - **Focus** button (or press `f`): dims everything except the part of the page you're reading.
+- **Alarms** (the bell next to Focus, or "Alerts" on the prayer times panel): prayer alerts and your own alarms, sent
+  to your phone as notifications. See "Alarms" below.
 - **Save** any story with the bookmark icon. Saved items are in the "Saved" tab and stay there after
   you close the browser (they're stored in this browser only).
 - If your Mac or phone is set to **Reduce motion**, Pulse keeps everything still (no sliding, scrolling or pulsing).
+
+## Alarms (prayer alerts and your own alarms)
+
+Tap the **bell** in the header (next to Focus), or **Alerts** on the prayer times panel.
+
+- **Prayer alerts:** switch on the prayers you want (Fajr, Dhuhr, Asr, Maghrib, Isha) and pick when they ring: on time,
+  or 5, 10, 15 or 30 minutes before. They follow the London Unified times every day, so they move with the timetable
+  and with the clocks changing. On time it says "Fajr · 05:42 / Time for Fajr"; with a lead, "Fajr in 10 min / Fajr is
+  at 05:42". Tapping one opens Pulse on the Athkar tab.
+- **My alarms:** **Add alarm**, pick a time, a name if you like (up to 40 letters), and the days (M T W T F S S). No
+  days picked means it rings **once**, then switches itself off. Each alarm has an on/off switch and a delete button.
+  Up to 20.
+- **Send a test** (once alarms are on) sends "Test alarm" to your phone straight away.
+
+**What to know (it's said in the app too):** an alarm is a phone notification. Your iPhone plays its normal
+notification sound **once** and shows it on the lock screen; it doesn't keep ringing like the Clock app. Silent mode or
+a Focus can mute it. It only works with Pulse **added to the Home Screen** (iOS 16.4 or later) and the phone online.
+
+**Turning it on, on the iPhone:** open the live Pulse in Safari → Share → **Add to Home Screen**. Open Pulse from the new
+icon, tap the bell, **Turn on alarms**, then **Allow**. The card at the top then says "On for this iPhone".
+
+**Setting up the server (once):** a web page can't wake a locked phone by itself, so the server does it at the right
+minute. It needs these, all free:
+
+1. **The VAPID key pair** (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`): the key pair that signs Pulse's notifications.
+   Already made and in `.env`; it also has to be added to Vercel (Settings → Environment Variables).
+2. **Upstash Redis**, which keeps your alarm settings and your phone's notification address:
+   https://vercel.com/marketplace/upstash → add it to the Pulse project. It fills in its own environment variables
+   (`UPSTASH_REDIS_REST_URL` / `_TOKEN`, or `KV_REST_API_URL` / `_TOKEN`: Pulse accepts either).
+3. **Upstash QStash**, the timer that calls Pulse at the minute an alarm is due (free: 1,000 messages a day; Pulse uses
+   about 10 to 20): https://vercel.com/marketplace/upstash/upstash-qstash → add it to the Pulse project. It fills in
+   `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY` and `QSTASH_NEXT_SIGNING_KEY`.
+4. Redeploy. Until all of these are there, the alarms page says "Alarms need setting up on the server" and nothing can
+   be saved (on your Mac it always says that: the alarms only run on the live site).
+
+**How it works:** Pulse keeps one timer message waiting at QStash for the next alarm due. When QStash calls
+`/api/alarms/fire` at that minute, Pulse sends the notification(s) with Web Push and sets the timer for the next one.
+Changing your settings replaces the timer, so nothing rings twice; a timer more than 15 minutes late doesn't ring. As
+safety nets, QStash also calls `/api/alarms/rearm` every day at 03:00 London time, and opening the alarms in Pulse puts
+the timer back if it went missing. `/api/alarms/fire` and `/rearm` aren't behind the password (QStash has no cookie);
+they only accept calls carrying QStash's signature. Everything else stays behind the password. The code is in
+`src/lib/alarms/`, the page in `src/components/Alarms.tsx`, and the notifications are shown by `public/sw.js`.
 
 ## The Guardian (needs a free key)
 
@@ -253,6 +297,9 @@ feeds, so the browser never talks to the news sites directly. Main files:
 - `src/components/Athkar.tsx`, `src/lib/athkar.ts`, `src/data/athkar.json`, `scripts/build-athkar.mjs`: the Athkar tab,
   its tap counter and morning / evening choice, and the book's text
 - `src/components/PrayerTimes.tsx`, `src/lib/prayer.ts`, `src/lib/usePrayerTimes.ts`: London prayer times
+- `src/components/Alarms.tsx`, `src/lib/useAlarms.ts`, `src/lib/pushDevice.ts`, `src/lib/alarms/` (`schedule.ts` when
+  each alarm is due, `engine.ts` the timer chain, `store.ts` Upstash Redis, `qstash.ts` the timer and its signature
+  check, `push.ts` Web Push, `validate.ts`), `src/app/api/alarms/`: the alarms
 - `src/components/Weather.tsx`, `src/lib/weather.ts`, `src/lib/weatherCodes.ts`, `/api/weather`: London weather
 - `src/lib/safeUrl.ts`, `src/lib/linkKinds.ts`, `src/lib/robots.ts`: which links the server may download, which
   kinds can't be read (videos, paywalls, live pages, social posts) and what each site's robots.txt allows

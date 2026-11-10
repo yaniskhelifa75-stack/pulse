@@ -3,6 +3,8 @@
 // Turns on Pulse's offline helper (public/sw.js) once the page has loaded, in the live app only (not while developing,
 // where files change all the time). When the helper finds a new version of Pulse in the background, a small note
 // offers to reload; otherwise the new version simply shows the next time Pulse opens.
+// When an alarm notification is tapped while Pulse is already open, the helper asks the page to show the right tab
+// (the Athkar tab for a prayer alert): it's done here by changing the address's #tab, without reloading.
 
 import { useEffect, useState } from "react";
 
@@ -12,7 +14,16 @@ export function AppShell() {
   useEffect(() => {
     if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
     const onMessage = (e: MessageEvent) => {
-      if ((e.data as { type?: string } | null)?.type === "pulse-updated") setUpdated(true);
+      const msg = e.data as { type?: string; url?: string } | null;
+      if (msg?.type === "pulse-updated") setUpdated(true);
+      if (msg?.type === "pulse-open" && typeof msg.url === "string") {
+        try {
+          const url = new URL(msg.url, window.location.href);
+          if (url.origin === window.location.origin && url.hash && url.hash !== window.location.hash) window.location.hash = url.hash;
+        } catch {
+          // not a usable address: stay where we are
+        }
+      }
     };
     navigator.serviceWorker.addEventListener("message", onMessage);
     const register = () => navigator.serviceWorker.register("/sw.js").catch(() => {});

@@ -1,5 +1,31 @@
 # Changelog
 
+## 2026-11-10: Alarms (prayer alerts and your own alarms)
+
+- **A bell in the header** (next to Focus) and an **Alerts** button on the prayer times panel open the new alarms page.
+- **Prayer alerts:** pick any of the five prayers and when they ring (on time, or 5, 10, 15 or 30 minutes before).
+  They follow the London Unified times each day, through the clock changes. For days the saved timetable doesn't have
+  yet (from 1 January 2027 until next year's file is built), Pulse uses the same backups as the panel.
+- **Your own alarms:** a time, a name and the days they repeat; no days means once (it switches itself off after
+  ringing). Up to 20, each with an on/off switch and delete.
+- **They arrive as phone notifications, even with Pulse closed and the phone locked.** The server sends them at the
+  right minute: Upstash QStash calls Pulse back for the next alarm due, Pulse sends a Web Push notification and sets the
+  next timer. A daily check at 03:00 and opening the alarms page both put the timer back if it ever goes missing.
+  Changing settings can't make an alarm ring twice. Code: `src/lib/alarms/`, `src/components/Alarms.tsx`, `public/sw.js`.
+- **Honest limits, also shown in the app:** it plays the iPhone's normal notification sound **once** (it doesn't keep
+  ringing like the Clock app), Silent mode or a Focus can mute it, and it needs Pulse on the Home Screen (iOS 16.4+).
+- Works offline for looking: the alarms page shows the last saved copy with no internet; changes need the internet.
+- Checked: the timing rules (next Fajr tonight or tomorrow, "10 min before", weekdays only, a once-only alarm already
+  past, both clock changes, a day missing from the timetable) all pass; the page at phone and computer sizes in Chrome
+  (opening from both places, adding, switching off and deleting alarms, offline, Reduce motion, no sideways scroll);
+  the QStash-only routes refuse anything without QStash's signature, and the rest stay behind the password.
+- **What you need to do (about 2 minutes, once):**
+  1. In Vercel, add **Upstash Redis** (https://vercel.com/marketplace/upstash) and **Upstash QStash**
+     (https://vercel.com/marketplace/upstash/upstash-qstash) to the Pulse project. Both are free and fill in their own
+     settings. The two VAPID keys also go into Vercel's Environment Variables (they're already in `.env`).
+  2. On your iPhone: open Pulse in Safari → Share → **Add to Home Screen**, open it from the new icon, tap the bell,
+     **Turn on alarms** → **Allow**, then **Send a test**.
+
 ## 2026-10-30: Faster, fresher news and a calmer page
 
 - **The news is always today's.** After Pulse sat closed for a while, the server could hand back its kept copy from

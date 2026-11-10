@@ -7,6 +7,7 @@
 // - Otherwise: free calculated times from Aladhan (Moonsighting Committee method, Standard/Shafi'i Asr), a few
 //   minutes different. Aladhan also gives the Islamic (Hijri) date.
 // All times are London clock times, so they follow GMT/BST by themselves.
+// prayerDayTimes() gives any one day's times the same way, for the prayer alerts (src/lib/alarms/).
 
 import { cached } from "./cache";
 import { errorMessage, fetchJson } from "./http";
@@ -65,6 +66,22 @@ async function loadAladhan(date: string): Promise<{ times: DayTimes; hijri?: str
     times: complete({ fajr: t.Fajr, sunrise: t.Sunrise, dhuhr: t.Dhuhr, asr: t.Asr, maghrib: t.Maghrib, isha: t.Isha }),
     hijri: h?.day && h.month?.en && h.year ? `${Number(h.day)} ${h.month.en} ${h.year} AH` : undefined,
   };
+}
+
+/**
+ * One day's times for the prayer alerts (src/lib/alarms/), with the same backups as the panel: the saved London Unified
+ * timetable, else the same timetable live, else Aladhan's calculated times. Null if none of them answers.
+ */
+export async function prayerDayTimes(date: string): Promise<DayTimes | null> {
+  try {
+    return await londonUnified(date, process.env.LONDON_PRAYER_TIMES_KEY?.trim());
+  } catch {
+    try {
+      return (await cached(`prayer:calc:${date}`, TTL, () => loadAladhan(date))).times;
+    } catch {
+      return null;
+    }
+  }
 }
 
 export async function getPrayerTimes(now = Date.now()): Promise<PrayerResponse> {

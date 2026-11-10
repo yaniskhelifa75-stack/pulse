@@ -2248,6 +2248,155 @@
   }
 }
 
+/* ---------- alarms sheet (components/Alarms.tsx) ----------
+   Gold like the prayer panel. Rows with an on/off switch; a switched-off row fades back. Only transform and opacity
+   move (the switch's knob slides), and not at all under Reduce motion. */
+@layer components {
+  .alarm-list {
+    display: grid;
+    gap: 0.5rem;
+  }
+  .alarm-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 3.5rem;
+    border-radius: 14px;
+    border: 1px solid var(--color-line);
+    background: color-mix(in srgb, var(--color-surface-2) 60%, transparent);
+    padding: 0.6rem 0.75rem 0.6rem 0.9rem;
+  }
+  .alarm-row__time {
+    color: var(--color-ink);
+  }
+  .alarm-row[data-off] .alarm-row__time,
+  .alarm-row[data-off] > span:first-child {
+    opacity: 0.55;
+  }
+
+  /* On/off switch: a 46x28 track, the knob slides right and glows gold when on. */
+  .switch {
+    position: relative;
+    flex-shrink: 0;
+    width: 46px;
+    height: 28px;
+    border-radius: 9999px;
+    border: 1px solid var(--color-line-2);
+    background: var(--color-surface-3);
+    transition: background-color 0.2s, border-color 0.2s;
+  }
+  .switch__thumb {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 20px;
+    height: 20px;
+    border-radius: 9999px;
+    background: var(--color-muted);
+    transition: transform 0.22s var(--ease-soft), background-color 0.2s;
+  }
+  .switch[aria-checked="true"] {
+    border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+    background: color-mix(in srgb, var(--accent) 28%, var(--color-surface));
+    box-shadow: 0 0 16px -6px var(--accent);
+  }
+  .switch[aria-checked="true"] .switch__thumb {
+    transform: translateX(18px);
+    background: var(--accent);
+  }
+  .switch:disabled {
+    opacity: 0.45;
+  }
+
+  /* Day chips in "Add alarm" (M T W T F S S): round, gold when picked. */
+  .day-chip {
+    display: inline-grid;
+    place-items: center;
+    width: 2.6rem;
+    height: 2.6rem;
+    border-radius: 9999px;
+    border: 1px solid var(--color-line-2);
+    background: var(--color-surface);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--color-muted);
+    transition: color 0.2s, border-color 0.2s;
+  }
+  .day-chip:hover {
+    color: var(--color-ink);
+  }
+  .day-chip[aria-pressed="true"] {
+    color: #05060b;
+    background: var(--accent);
+    border-color: var(--accent);
+    box-shadow: 0 0 14px -4px var(--accent);
+  }
+
+  /* Text and time boxes. 16px text, so the iPhone doesn't zoom in when one is tapped. */
+  .alarm-input {
+    height: 2.75rem;
+    width: 100%;
+    min-width: 0;
+    border-radius: 0.75rem;
+    border: 1px solid var(--color-line-2);
+    background: color-mix(in srgb, var(--color-surface) 80%, transparent);
+    padding: 0 0.8rem;
+    font-size: 16px;
+    color: var(--color-ink);
+  }
+  .alarm-input::placeholder {
+    color: var(--color-faint);
+  }
+  .alarm-input:focus {
+    outline: none;
+    border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+    box-shadow: 0 0 22px -6px var(--accent);
+  }
+  .alarm-form {
+    border-radius: 16px;
+    border: 1px solid var(--color-line-2);
+    background: var(--color-surface-2);
+    padding: 1rem;
+  }
+
+  /* The status card's tone: green when on, the "down" red when something needs doing. */
+  .alarm-status[data-tone="good"] {
+    --accent: var(--color-up);
+  }
+  .alarm-status[data-tone="warn"] {
+    --accent: var(--color-down);
+  }
+  .alarm-banner {
+    border-radius: 14px;
+    border: 1px solid var(--color-line-2);
+    background: var(--color-surface-2);
+    padding: 0.7rem 0.9rem;
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: var(--color-muted);
+  }
+
+  /* The small "Alerts" bell on the prayer times panel. */
+  .prayer-alerts-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    min-height: 28px;
+    border-radius: 9999px;
+    border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+    padding: 0.15rem 0.6rem;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--accent);
+    transition: border-color 0.2s, box-shadow 0.25s;
+  }
+  .prayer-alerts-btn:hover {
+    border-color: color-mix(in srgb, var(--accent) 65%, transparent);
+    box-shadow: 0 0 14px -4px var(--accent);
+  }
+}
+
 /*
   Reduced motion: when your Mac or phone is set to "Reduce motion", nothing moves.
   Everything still appears and works, it just doesn't slide, drift, scroll or pulse.
@@ -2305,6 +2454,9 @@
   }
   .marquee__dup {
     display: none !important;
+  }
+  .switch__thumb {
+    transition: none !important;
   }
   .card:hover,
   .card:hover .card__img,

@@ -497,3 +497,46 @@ export interface WeatherResponse {
   /** Hour by hour from the start of today to the end of tomorrow (London time). */
   hours: { at: string; temp: number; rain: number; code: number }[];
 }
+
+// ---------- alarms: prayer alerts and your own alarms (src/lib/alarms/, src/components/Alarms.tsx) ----------
+
+/** The five prayers an alert can follow (sunrise isn't a prayer, so it has no alert). */
+export type AlarmPrayer = "fajr" | "dhuhr" | "asr" | "maghrib" | "isha";
+
+/** How many minutes before the prayer the alert rings: 0 is "on time". */
+export type LeadMin = 0 | 5 | 10 | 15 | 30;
+
+/** One of your own alarms. */
+export interface OwnAlarm {
+  /** A short random id, made by the page when the alarm is added. */
+  id: string;
+  /** London clock time, "HH:MM". */
+  time: string;
+  /** Its name, up to 40 characters; empty means "Alarm". */
+  label: string;
+  /** The days it rings, 0 = Sunday ... 6 = Saturday (like JavaScript's getDay). Empty: it rings once, then turns off. */
+  days: number[];
+  enabled: boolean;
+}
+
+export interface AlarmSettings {
+  /** Goes up by one on every change, so two changes made at once can't undo each other. */
+  version: number;
+  prayers: Record<AlarmPrayer, boolean>;
+  leadMin: LeadMin;
+  alarms: OwnAlarm[];
+}
+
+/** What /api/alarms answers. */
+export interface AlarmsResponse {
+  /** False until the server has its keys (VAPID, Upstash Redis and QStash); `missing` lists the names. */
+  configured: boolean;
+  missing: string[];
+  /** The public half of the push key pair, which the phone needs to sign up for notifications. */
+  publicKey: string | null;
+  settings: AlarmSettings;
+  /** How many phones or browsers get the notifications. */
+  devices: number;
+  /** The next few alarms due, soonest first. */
+  next: { at: string; title: string; kind: "prayer" | "alarm" }[];
+}

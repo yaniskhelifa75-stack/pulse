@@ -6,6 +6,8 @@
 // - Data (/api/...) always comes fresh from the server when there's internet; with none (or after 8 seconds of
 //   waiting), the last copy is used, marked "x-pulse-saved-at" so the page can say how old it is. Athkar, duas and the tasbih are part of the app's files, so they always work.
 // Only GET requests to Pulse itself are touched; the login page and signing in always go to the server.
+// - Alarms: the server sends a push message at the minute an alarm is due (src/lib/alarms/), and this shows it as a
+//   notification, even with Pulse closed. Tapping it opens Pulse (on the Athkar tab for a prayer alert).
 
 const VERSION = "v1";
 const STATIC = `pulse-static-${VERSION}`;
@@ -14,8 +16,9 @@ const DATA = `pulse-data-${VERSION}`;
 const KEEP = [STATIC, PAGES, DATA];
 const LIMITS = { [STATIC]: 300, [DATA]: 80 };
 const DATA_WAIT_MS = 8000;
-/** Data that's never kept: signing in, error reports, and the article-photo lookups (many and small). */
-const NOT_KEPT = /^\/api\/(login|client-error|article-image)/;
+/** Data that's never kept: signing in, error reports, the article-photo lookups (many and small), and the alarms (the
+ *  page keeps its own copy, and an old one must never look like the current settings). */
+const NOT_KEPT = /^\/api\/(login|client-error|article-image|alarms)/;
 
 self.addEventListener("install", () => self.skipWaiting());
 
@@ -132,4 +135,56 @@ self.addEventListener("fetch", (event) => {
   } else if (url.pathname.startsWith("/api/") && !NOT_KEPT.test(url.pathname)) {
     event.respondWith(data(event));
   }
+});
+
+// ---------- alarms ----------
+
+/** Only Pulse's own pages, so a notification can't send you anywhere else. */
+function ownUrl(value) {
+  try {
+    const url = new URL(typeof value === "string" ? value : "/", self.location.origin);
+    return url.origin === self.location.origin ? url.href : self.location.origin + "/";
+  } catch {
+    return self.location.origin + "/";
+  }
+}
+
+// A notification is always shown for every push: iPhones turn off notifications for apps whose pushes show nothing.
+self.addEventListener("push", (event) => {
+  let msg = {};
+  try {
+    msg = event.data ? event.data.json() : {};
+  } catch {
+    msg = { body: event.data ? event.data.text() : "" };
+  }
+  const title = typeof msg.title === "string" && msg.title ? msg.title : "Pulse";
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: typeof msg.body === "string" ? msg.body : "",
+      // One tag per alarm and time: a repeated delivery replaces the notification instead of adding a second one.
+      tag: typeof msg.tag === "string" && msg.tag ? msg.tag : undefined,
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      data: { url: ownUrl(msg.url) },
+    }),
+  );
+});
+
+// Tapping the notification: bring Pulse to the front (or open it) on the right tab.
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = ownUrl(event.notification.data && event.notification.data.url);
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const open = windows.find((c) => new URL(c.url).origin === self.location.origin);
+      if (open) {
+        await open.focus();
+        // The page switches tab itself (components/AppShell.tsx), without reloading.
+        open.postMessage({ type: "pulse-open", url });
+        return;
+      }
+      await self.clients.openWindow(url);
+    })(),
+  );
 });

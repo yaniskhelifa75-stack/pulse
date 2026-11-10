@@ -11,6 +11,7 @@ import { useReducedMotion } from "@/lib/useReducedMotion";
 import { useSaved } from "@/lib/useSaved";
 import { readSnapshot, writeSnapshot } from "@/lib/snapshot";
 import { useSocial } from "@/lib/useSocial";
+import { AlarmsSheet, useAlarmsSheetState } from "./Alarms";
 import { AthkarCard, AthkarView } from "./Athkar";
 import { AppShell } from "./AppShell";
 import { BuildersView } from "./Builders";
@@ -18,7 +19,7 @@ import { FootballNews, overviewFootball, showsAsPost } from "./FootballNews";
 import { GamingView, overviewGaming } from "./Gaming";
 import { isUpdateError } from "@/lib/updateReload";
 import { Guard, reportError } from "./Guard";
-import { ArrowRightIcon, CloseIcon, ExternalIcon, FocusIcon, PulseMark, RefreshIcon, SearchIcon } from "./Icons";
+import { ArrowRightIcon, BellIcon, CloseIcon, ExternalIcon, FocusIcon, PulseMark, RefreshIcon, SearchIcon } from "./Icons";
 import { LeadCard, LeadSkeleton, RowCard, RowSkeleton, ShowMore, TileCard, TileSkeleton } from "./NewsList";
 import { Leagues } from "./Leagues";
 import { LiveTV } from "./LiveTV";
@@ -136,7 +137,8 @@ export default function Dashboard() {
   const reduced = useReducedMotion();
   const reader = useReaderState(reduced);
   const matchSheet = useMatchSheetState(reduced);
-  const sheetOpen = !!reader.state || !!matchSheet.state;
+  const alarmsSheet = useAlarmsSheetState(reduced);
+  const sheetOpen = !!reader.state || !!matchSheet.state || !!alarmsSheet.state;
   const sheetOpenRef = useRef(false);
   useLayoutEffect(() => {
     sheetOpenRef.current = sheetOpen;
@@ -417,6 +419,16 @@ export default function Dashboard() {
                     </button>
                     <button
                       type="button"
+                      onClick={alarmsSheet.open}
+                      aria-label="Alarms"
+                      className="icon-btn h-10 min-w-10 gap-2 px-2.5 text-[13.5px] font-medium sm:flex sm:px-3.5"
+                      title="Alarms: prayer alerts and your own alarms, as phone notifications"
+                    >
+                      <BellIcon className="size-[18px]" />
+                      <span className="hidden sm:inline">Alarms</span>
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => void refreshAll(true)}
                       disabled={loading}
                       className="icon-btn h-10 min-w-10 gap-2 px-2.5 text-[13.5px] font-medium sm:flex sm:px-3.5"
@@ -509,6 +521,11 @@ export default function Dashboard() {
           {matchSheet.state ? (
             <Guard name="The match page" fallback={() => <OpenFailed what="match" onClose={matchSheet.close} />}>
               <MatchSheet state={matchSheet.state} now={now} onClose={matchSheet.close} />
+            </Guard>
+          ) : null}
+          {alarmsSheet.state ? (
+            <Guard name="Alarms" fallback={() => <OpenFailed what="alarms page" onClose={alarmsSheet.close} />}>
+              <AlarmsSheet state={alarmsSheet.state} onClose={alarmsSheet.close} />
             </Guard>
           ) : null}
         </div>

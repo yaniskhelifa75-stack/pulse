@@ -2,10 +2,13 @@
 
 // The prayer times panel: today's prayers (and sunrise) in London, with the next prayer highlighted and a
 // live hours:minutes:seconds countdown that moves on to the following prayer by itself. It sits beside the
-// date on the overview and in each section's side panel.
+// date on the overview and in each section's side panel. Its "Alerts" button opens the alarms sheet (components/Alarms.tsx),
+// where each prayer can ring as a phone notification.
 
 import { useEffect, useId, useState, type CSSProperties } from "react";
 import type { PrayerTime } from "@/lib/types";
+import { openAlarms } from "./Alarms";
+import { BellIcon } from "./Icons";
 import { usePrayerTimes } from "@/lib/usePrayerTimes";
 
 const ACCENT = { ["--accent" as string]: "var(--color-prayer)" } as CSSProperties;
@@ -56,7 +59,13 @@ export function PrayerTimes({ className = "" }: { className?: string }) {
         <h2 id={headingId} className="text-[12px] font-semibold uppercase tracking-[0.16em] text-muted">
           Prayer times
         </h2>
-        <span className="text-[12px] text-faint">London</span>
+        <span className="flex items-center gap-2.5">
+          <span className="text-[12px] text-faint">London</span>
+          <button type="button" onClick={openAlarms} className="prayer-alerts-btn" title="Prayer alerts on your phone">
+            <BellIcon className="size-3.5" />
+            Alerts
+          </button>
+        </span>
       </div>
 
       {!data ? (
