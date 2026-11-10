@@ -18,7 +18,7 @@ const LIMITS = { [STATIC]: 300, [DATA]: 80 };
 const DATA_WAIT_MS = 8000;
 /** Data that's never kept: signing in, error reports, the article-photo lookups (many and small), and the alarms (the
  *  page keeps its own copy, and an old one must never look like the current settings). */
-const NOT_KEPT = /^\/api\/(login|client-error|article-image|alarms)/;
+const NOT_KEPT = /^\/api\/(login|client-error|article-image|alarms|version)/;
 
 self.addEventListener("install", () => self.skipWaiting());
 
@@ -78,6 +78,15 @@ async function freshPage(request, kept) {
 async function page(event) {
   const cache = await caches.open(PAGES);
   const kept = await cache.match("/");
+  // Opened to switch to a newer version ("/?update=...", see components/AppShell.tsx): the server's page first (it
+  // also replaces the kept one), the kept page only if there's no internet.
+  if (new URL(event.request.url).searchParams.has("update")) {
+    try {
+      return await freshPage(event.request, null);
+    } catch {
+      if (kept) return kept;
+    }
+  }
   if (kept) {
     // Show the kept page now; fetch the new one for next time.
     event.waitUntil(freshPage(event.request, kept.clone()).catch(() => {}));

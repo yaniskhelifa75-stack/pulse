@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-10: Pulse updates itself on the phone
+
+- **New versions now reach the phone by themselves.** The offline helper opens Pulse from the copy kept on the phone,
+  and the "Pulse was updated" note could be missed, so the phone kept showing an old version (the alarm bell didn't
+  appear after it went live). Now, when Pulse opens, and when you come back to it after 5 minutes away, it asks
+  `/api/version` which version is live; if that's newer, it switches to it at once, fetched fresh from the server.
+  It tries once per new version, so it can't loop; coming back sooner just shows the note (`src/components/AppShell.tsx`,
+  `public/sw.js`, `next.config.ts`).
+- Checked on the Mac with two builds: the phone-kept page was the old one, Pulse switched to the new one once, the
+  address was tidied, and no note or second reload followed.
+
 ## 2026-11-10: Alarms (prayer alerts and your own alarms)
 
 - **A bell in the header** (next to Focus) and an **Alerts** button on the prayer times panel open the new alarms page.
