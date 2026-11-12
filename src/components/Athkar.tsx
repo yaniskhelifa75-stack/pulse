@@ -30,6 +30,7 @@ import {
 import { ArrowRightIcon, CheckIcon, ChevronDownIcon, ExternalIcon, ResetIcon } from "./Icons";
 import { PrayerTimes } from "./PrayerTimes";
 import { Guard } from "./Guard";
+import { QuranSection } from "./Quran";
 import { Tasbih } from "./Tasbih";
 
 const ACCENT = { ["--accent" as string]: "var(--color-prayer)" } as CSSProperties;
@@ -290,7 +291,7 @@ export function AthkarView({ now }: { now: number }) {
           </span>
         </h1>
         <p className="mt-4 max-w-2xl text-[16px] leading-relaxed text-muted sm:text-[17px]">
-          Morning and evening remembrance, and duas for the day, in Arabic. Tap a section to open it, then tap a card
+          Morning and evening remembrance, Surat al-Baqarah and Al Imran, and duas for the day, in Arabic. Tap a section to open it, then tap a card
           each time you say it.
         </p>
         <Attribution className="mt-3" />
@@ -309,6 +310,10 @@ export function AthkarView({ now }: { now: number }) {
               <AthkarSection key={l} list={l} time={time} now={now} open={open[l]} onToggle={() => setOpen((o) => ({ ...o, [l]: !o[l] }))} />
             ))}
           </div>
+
+          <Guard name="Quran">
+            <QuranSection />
+          </Guard>
 
           <Duas />
         </div>

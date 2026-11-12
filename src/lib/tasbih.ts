@@ -19,6 +19,11 @@ export const TASBIH_PHRASES = [
   { id: "tahlil", ar: "لَا إِلَهَ إِلَّا اللَّهُ", en: "La ilaha illallah" },
   { id: "bihamdih", ar: "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ", en: "SubhanAllahi wa bihamdihi" },
   { id: "salawat", ar: "اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ", en: "Salawat on the Prophet" },
+  { id: "hasbi", ar: "حَسْبِيَ اللَّهُ وَنِعْمَ الْوَكِيلُ", en: "Hasbiyallahu wa ni'mal wakil" },
+  // The two duas below are Quran verses, worded exactly as the Quran (Quran.com's plain-script text): Musa's dua,
+  // Al-Qasas 28:24, and Yunus's dua, Al-Anbiya 21:87 (its "لَّا" after "أَن" is read "لَا" when said on its own).
+  { id: "musa", ar: "رَبِّ إِنِّي لِمَا أَنزَلْتَ إِلَيَّ مِنْ خَيْرٍ فَقِيرٌ", en: "Dua of Musa (Al-Qasas 28:24)" },
+  { id: "yunus", ar: "لَا إِلَٰهَ إِلَّا أَنتَ سُبْحَانَكَ إِنِّي كُنتُ مِنَ الظَّالِمِينَ", en: "Dua of Yunus (Al-Anbiya 21:87)" },
 ] as const;
 
 export type TasbihPhrase = (typeof TASBIH_PHRASES)[number];

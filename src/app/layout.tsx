@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Amiri, Space_Grotesk } from "next/font/google";
+import { Amiri, Amiri_Quran, Space_Grotesk } from "next/font/google";
 import { UPDATE_RELOAD_SCRIPT } from "@/lib/updateReload";
 import "./globals.css";
 
@@ -22,6 +22,16 @@ const arabic = Amiri({
   preload: false,
 });
 
+// The Quran's own font for the surahs in the Athkar tab: Amiri Quran, made for the Mushaf (Uthmani) script and its
+// small marks. Served by the app and fetched only when a surah is open, like Amiri above.
+const quran = Amiri_Quran({
+  subsets: ["arabic"],
+  weight: "400",
+  variable: "--font-amiri-quran",
+  display: "swap",
+  preload: false,
+});
+
 export const metadata: Metadata = {
   title: "Pulse",
   description: "Your daily feeds in one place: football, AI, banking & markets, world news, gaming, prayer times and Athkar.",
@@ -39,7 +49,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${display.variable} ${arabic.variable}`}>
+    <html lang="en" className={`${display.variable} ${arabic.variable} ${quran.variable}`}>
       <head>
         {/* Reloads once if the page is from before an update and its files are gone (see src/lib/updateReload.ts). */}
         <script dangerouslySetInnerHTML={{ __html: UPDATE_RELOAD_SCRIPT }} />

@@ -276,6 +276,25 @@ the site's data says 1.
 
 To rebuild it (needs an internet connection): `node scripts/build-athkar.mjs`.
 
+## The Quran surahs (Al-Baqarah and Al Imran)
+
+The Athkar tab has a **Quran** section with **Surat al-Baqarah** (286 verses) and **Surat Al Imran** (200 verses). Tap
+one to read it in a panel, in the Mushaf (Uthmani) script and the Amiri Quran font, with each verse numbered. Pulse
+remembers the verse you reached in each surah and opens there next time; **A− / A+** change the text size. The text is
+loaded on its own (about 35 KB) when the Athkar tab first shows and kept by the offline helper, so the surahs open with
+no internet afterwards.
+
+The text is the **Tanzil Project's** Uthmani text (https://tanzil.net, CC BY 3.0, verbatim; credited under the
+surahs), taken once through the free alquran.cloud API by `scripts/build-quran.mjs` and saved in `src/data/quran.json`.
+Before saving, the script checks the verse counts and compares every verse with a second, independent text (Quran.com's
+Uthmani text) letter by letter on the consonants; it stops if anything differs. The only change is the Basmala, which
+the API puts at the start of verse 1: it's shown once above the surah instead. Pulse never contacts a Quran website
+while it runs. To rebuild: `node scripts/build-quran.mjs`.
+
+The tasbih counter also has **حَسْبِيَ اللَّهُ وَنِعْمَ الْوَكِيلُ**, Musa's dua **رَبِّ إِنِّي لِمَا أَنزَلْتَ إِلَيَّ
+مِنْ خَيْرٍ فَقِيرٌ** (Al-Qasas 28:24) and Yunus's dua **لَا إِلَٰهَ إِلَّا أَنتَ سُبْحَانَكَ إِنِّي كُنتُ مِنَ
+الظَّالِمِينَ** (Al-Anbiya 21:87), the two duas copied word for word from the Quran's text.
+
 ## Changing the sources
 
 All news sources are listed in `src/lib/sources.ts`. Each one is a name, a link to the site, and the feed address.
@@ -313,6 +332,7 @@ feeds, so the browser never talks to the news sites directly. Main files:
 - `src/components/Leagues.tsx`, `src/lib/league.ts`: league tables and leaders (and the current top 4s used to spot big matches)
 - `src/lib/matchOrder.ts`: the order matches are listed in (live, then big matches, then by competition and time)
 - `src/components/LiveTV.tsx`: the Live TV player on the overview
+- `src/components/Quran.tsx`, `src/data/quran.json`, `scripts/build-quran.mjs`: the Quran surahs in the Athkar tab
 - `src/components/Athkar.tsx`, `src/lib/athkar.ts`, `src/data/athkar.json`, `scripts/build-athkar.mjs`: the Athkar tab,
   its tap counter and morning / evening choice, and the book's text
 - `src/components/PrayerTimes.tsx`, `src/lib/prayer.ts`, `src/lib/usePrayerTimes.ts`: London prayer times

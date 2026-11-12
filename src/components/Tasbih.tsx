@@ -62,7 +62,7 @@ function CounterCircle({ onPressed }: { onPressed?: (next: number, target: numbe
         ) : null}
       </svg>
       <span className="relative flex flex-col items-center gap-1 px-4 text-center" aria-hidden>
-        <span lang="ar" dir="rtl" className="tasbih-phrase">
+        <span lang="ar" dir="rtl" className={`tasbih-phrase${phrase.ar.length > 24 ? " tasbih-phrase--long" : ""}`}>
           {phrase.ar}
         </span>
         <span className="tasbih-count">{count}</span>

@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-11-12: Al-Baqarah and Al Imran in Athkar, and three more dhikr
+
+- **A Quran section in the Athkar tab** (between the morning/evening athkar and the duas): **Surat al-Baqarah** (286
+  verses) and **Surat Al Imran** (200 verses), read in a panel in the Mushaf script and the Amiri Quran font, every verse
+  numbered. Pulse remembers the verse you reached in each surah and opens there next time; A− / A+ change the size.
+  Works offline once loaded (`src/components/Quran.tsx`, `src/data/quran.json`).
+- **The text is checked:** the Tanzil Project's Uthmani text, compared verse by verse with Quran.com's independent text
+  before it was saved (all 486 verses match); the Basmala is shown once above each surah (`scripts/build-quran.mjs`).
+- **Tasbih:** three more phrases: حَسْبِيَ اللَّهُ وَنِعْمَ الْوَكِيلُ, Musa's dua (Al-Qasas 28:24) and Yunus's dua
+  (Al-Anbiya 21:87), the two duas copied word for word from the Quran. Long phrases get a smaller size inside the
+  circle. (الله أكبر and أستغفر الله were already there.)
+- Checked in Chrome at phone and computer sizes: both surahs open with every verse, the place is kept exactly (verse 255
+  stays 255 after closing, reopening and resizing), the Quran font loads, nothing scrolls sideways, and with no
+  internet Al Imran still opens with all 200 verses.
+
 ## 2026-11-10: Alarms that ring like the Clock app
 
 - **Real ringing through Apple's Clock app.** Notifications only sound once, so a "Pulse Alarms" Shortcut on the iPhone
