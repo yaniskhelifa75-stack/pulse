@@ -1670,6 +1670,67 @@
     white-space: nowrap;
   }
 
+  /* The book: pages side by side, right to left, one screen each; a swipe snaps to the next page. Nothing here may
+     change a page's text width or height: the pages are worked out to fit them exactly (components/Quran.tsx). */
+  .quran-book {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .quran-book::-webkit-scrollbar {
+    display: none;
+  }
+  .quran-page {
+    position: relative;
+    flex: 0 0 100%;
+    height: 100%;
+    box-sizing: border-box;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+  /* A faint fold between pages, seen while turning (drawn over the edge, taking no room). */
+  .quran-page::after {
+    content: "";
+    position: absolute;
+    inset-block: 6%;
+    inset-inline-start: 0;
+    width: 1px;
+    background: linear-gradient(180deg, transparent, var(--color-line-2), transparent);
+    pointer-events: none;
+  }
+  .quran-page__text {
+    overflow: hidden;
+    line-height: 2.15;
+    text-align: justify;
+    text-align-last: start;
+  }
+  .quran-page__number {
+    position: absolute;
+    inset-inline: 0;
+    bottom: 12px;
+    text-align: center;
+    font-family: var(--font-arabic);
+    font-size: 15px;
+    color: var(--color-faint);
+  }
+  .quran-opening {
+    text-align: center;
+  }
+  .quran-opening__name {
+    margin-bottom: 0.25em;
+    padding-block: 0.1em;
+    border-block: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+    font-family: var(--font-arabic);
+    font-size: 0.85em;
+    color: var(--accent);
+  }
+
   /* ---------- world news map (components/NewsMap.tsx) ----------
      The country shapes come from public/maps/world-110m.json. Dots grow with the number of stories,
      and places with a story from the last 2 hours get a rippling ring (a still ring under Reduce motion). */

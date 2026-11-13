@@ -31,6 +31,7 @@ import { ArrowRightIcon, CheckIcon, ChevronDownIcon, ExternalIcon, ResetIcon } f
 import { PrayerTimes } from "./PrayerTimes";
 import { Guard } from "./Guard";
 import { QuranSection } from "./Quran";
+import { RIZQ_DUAS } from "@/lib/rizq";
 import { Tasbih } from "./Tasbih";
 
 const ACCENT = { ["--accent" as string]: "var(--color-prayer)" } as CSSProperties;
@@ -344,6 +345,7 @@ function Duas() {
         <p className="mt-2 text-[14px] text-muted">Duas for everyday moments. Tap a title to open it.</p>
       </div>
       <div className="space-y-3">
+        <RizqDuas />
         {ATHKAR.duas.map((group) => (
           <details key={group.chapter} className="dua-group">
             <summary className="dua-group__title">
@@ -368,6 +370,31 @@ function Duas() {
       </div>
       <Attribution className="mt-6" />
     </section>
+  );
+}
+
+/** Duas for rizq (provision): first in the list, each with where it's from (src/lib/rizq.ts). */
+function RizqDuas() {
+  return (
+    <details className="dua-group">
+      <summary className="dua-group__title">
+        <span lang="ar" dir="rtl" className="min-w-0 flex-1 font-arabic text-[21px] leading-snug">
+          أدعية الرزق
+        </span>
+        <span className="shrink-0 text-[12.5px] text-faint">Rizq · {RIZQ_DUAS.length} duas</span>
+        <ChevronDownIcon className="dua-group__chevron size-4 shrink-0 text-muted" />
+      </summary>
+      <ol className="space-y-3 px-4 pb-4 sm:px-5 sm:pb-5">
+        {RIZQ_DUAS.map((d) => (
+          <li key={d.key} className="dua-item">
+            <div lang="ar" dir="rtl">
+              <DhikrText text={d.quran ? `﴿${d.text}﴾` : d.text} />
+            </div>
+            <p className="mt-2 text-[12px] text-faint">{d.source}</p>
+          </li>
+        ))}
+      </ol>
+    </details>
   );
 }
 

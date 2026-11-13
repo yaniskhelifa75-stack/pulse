@@ -5,9 +5,9 @@
 // Source: Hisn al-Muslim (حصن المسلم) by Sa'id ibn Ali ibn Wahf al-Qahtani, from the book's official site's
 // public JSON API (https://www.hisnmuslim.com/api/ar/husn_ar.json and .../api/ar/{chapter}.json).
 //
-// The book's Arabic is kept exactly as the API gives it: nothing is retyped, re-vocalised or "fixed", and the
-// Quranic passages in ﴿ ﴾ are never touched (the script checks this). Only spaces at the very start or end of
-// an item are trimmed. The only real change is splitting chapter 27 (أذكار الصباح والمساء) into two lists,
+// The book's Arabic is kept exactly as the API gives it: nothing is retyped or re-vocalised, and the Quranic
+// passages in ﴿ ﴾ are never touched (the script checks this). Only spaces at the very start or end of an item are
+// trimmed, and one typing slip in the site's data is put right (TEXT_FIXES: a wrong vowel in item 136). The only real change is splitting chapter 27 (أذكار الصباح والمساء) into two lists,
 // the way the book's own notes describe:
 //   - Morning: every item except the evening-only one (97). The book's bracketed evening notes
 //     ("[وإذا أمسى قال: ...]") are removed.
@@ -98,6 +98,22 @@ const BOOK_SPELLED = [
  * Item 83 says "(سَبْعَ مَرّاتٍ)" (seven times), but its REPEAT is 1 in both the Arabic and English editions.
  */
 const COUNT_FIXES = { 83: 7 };
+
+/**
+ * Typing slips in the site's data, put right (each must be found exactly once, and is listed when the script runs).
+ * Item 136 ("اللَّهُمَّ اكْفِنِي بِحَلاَلِكَ عَنْ حَرَامِكَ...", at-Tirmidhi 3563) has "بِفَضْلِكِ", a kasra on the kaf, which
+ * addresses Allah as feminine; the hadith reads "بِفَضْلِكَ", like "بِحَلاَلِكَ" and "حَرَامِكَ" in the same line.
+ */
+const TEXT_FIXES = { 136: [["بِفَضْلِكِ", "بِفَضْلِكَ"]] };
+
+function fixedText(id, text) {
+  let out = text;
+  for (const [from, to] of TEXT_FIXES[id] ?? []) {
+    if (countOf(out, from) !== 1) fail(`Item ${id}: "${from}" should appear once (the slip may be fixed at the source now)`);
+    out = out.replace(from, to);
+  }
+  return out;
+}
 
 // ---------- helpers ----------
 
@@ -214,7 +230,8 @@ for (const title of DUA_TITLES) {
   const ch = await getChapter(id);
   if (ch.title !== title) fail(`Chapter ${id} is called "${ch.title}", the index says "${title}"`);
   reference.set(id, ch);
-  duas.push({ chapter: id, title, items: ch.items.map((it) => ({ id: it.ID, text: it.ARABIC_TEXT.trim(), repeat: repeatOf(it) })) });
+  duas.push({ chapter: id, title, items: ch.items.map((it) => ({ id: it.ID, text: fixedText(it.ID, it.ARABIC_TEXT.trim()), repeat: repeatOf(it) })) });
+  for (const it of ch.items) if (TEXT_FIXES[it.ID]) fixed.push(`${it.ID}: ${TEXT_FIXES[it.ID].map(([a, b]) => `${a} -> ${b}`).join(", ")}`);
 }
 
 // 3. Evening words the book spells with full marks elsewhere must match the book exactly.
@@ -243,4 +260,4 @@ writeFileSync(OUT, `${JSON.stringify(out, null, 2)}\n`);
 console.log(`Wrote ${OUT}`);
 console.log(`Morning: ${morning.length} items. Evening: ${evening.length} items (${evening.filter((e) => e.adapted).length} with the evening wording).`);
 console.log(`Duas: ${duas.map((d) => `${d.chapter} ${d.title} (${d.items.length})`).join(" · ")}`);
-if (fixed.length) console.log(`Counts taken from the book's text: ${fixed.join("; ")}`);
+if (fixed.length) console.log(`Put right (see COUNT_FIXES and TEXT_FIXES): ${fixed.join("; ")}`);

@@ -279,10 +279,18 @@ To rebuild it (needs an internet connection): `node scripts/build-athkar.mjs`.
 ## The Quran surahs (Al-Baqarah and Al Imran)
 
 The Athkar tab has a **Quran** section with **Surat al-Baqarah** (286 verses) and **Surat Al Imran** (200 verses). Tap
-one to read it in a panel, in the Mushaf (Uthmani) script and the Amiri Quran font, with each verse numbered. Pulse
-remembers the verse you reached in each surah and opens there next time; **A− / A+** change the text size. The text is
-loaded on its own (about 35 KB) when the Athkar tab first shows and kept by the offline helper, so the surahs open with
-no internet afterwards.
+one to read it **like a book**, in the Mushaf (Uthmani) script and the Amiri Quran font, with each verse numbered:
+
+- **Pages:** the surah is laid out in pages that exactly fit the screen at the chosen size (about 57 pages for
+  Al-Baqarah on an iPhone). Turn them like an Arabic book: swipe (the next page comes in from the left), tap the left
+  edge (forward) or the right edge (back), use **Next / Back** at the bottom, or the arrow keys on a computer. Like a
+  printed Mushaf, a verse can carry on to the next page. The page number is at the bottom of each page.
+- After laying out, Pulse checks that every page really fits (and lays them out again once the Quran font has loaded),
+  so no line is ever cut off.
+- Pulse remembers the exact place you reached in each surah and opens there next time; **A− / A+** change the text size
+  and keep you on the same place.
+- The text is loaded on its own (about 35 KB) when the Athkar tab first shows and kept by the offline helper, so the
+  surahs open with no internet afterwards.
 
 The text is the **Tanzil Project's** Uthmani text (https://tanzil.net, CC BY 3.0, verbatim; credited under the
 surahs), taken once through the free alquran.cloud API by `scripts/build-quran.mjs` and saved in `src/data/quran.json`.
@@ -290,6 +298,13 @@ Before saving, the script checks the verse counts and compares every verse with 
 Uthmani text) letter by letter on the consonants; it stops if anything differs. The only change is the Basmala, which
 the API puts at the start of verse 1: it's shown once above the surah instead. Pulse never contacts a Quran website
 while it runs. To rebuild: `node scripts/build-quran.mjs`.
+
+**Duas for rizq (provision)** come first in the Duas list (`src/lib/rizq.ts`), each with where it's from: Musa's dua
+(Al-Qasas 28:24) and "رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً..." (Al-Baqarah 2:201), copied from the Quran's text, and three
+from Hisn al-Muslim already in Pulse ("اللَّهُمَّ إِنِّي أَسْأَلُكَ عِلْماً نافِعاً، وَرِزْقاً طَيِّباً..." after Fajr,
+"اللَّهُمَّ اكْفِنِي بِحَلاَلِكَ عَنْ حَرَامِكَ..." and the dua against worry and debt). In "اكْفِنِي بِحَلاَلِكَ", the site's
+data had "بِفَضْلِكِ" (a kasra on the kaf); it now reads "بِفَضْلِكَ", as in at-Tirmidhi 3563 (`TEXT_FIXES` in
+`scripts/build-athkar.mjs`).
 
 The tasbih counter also has **حَسْبِيَ اللَّهُ وَنِعْمَ الْوَكِيلُ**, Musa's dua **رَبِّ إِنِّي لِمَا أَنزَلْتَ إِلَيَّ
 مِنْ خَيْرٍ فَقِيرٌ** (Al-Qasas 28:24) and Yunus's dua **لَا إِلَٰهَ إِلَّا أَنتَ سُبْحَانَكَ إِنِّي كُنتُ مِنَ

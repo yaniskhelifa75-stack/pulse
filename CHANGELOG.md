@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-11-13: The surahs as a book you page through, and duas for rizq
+
+- **Pages like a book.** Al-Baqarah and Al Imran are now laid out in pages that fit the screen exactly (about 57 and 33
+  pages on an iPhone), turned like an Arabic book: swipe (the next page comes from the left), tap the left or right
+  edge, Next / Back, or the arrow keys. Verses carry on across pages like a printed Mushaf; page numbers at the bottom.
+  Every page is checked to fit after laying out (and laid out again once the Quran font has loaded), and the place you
+  reached is kept exactly, also when the text size changes (`src/components/Quran.tsx`).
+- **Duas for rizq** (أدعية الرزق), first in the Duas list: Musa's dua (28:24), Al-Baqarah 2:201, and three from Hisn
+  al-Muslim (علماً نافعاً ورزقاً طيباً after Fajr, اكفني بحلالك عن حرامك, and the dua against worry and debt), each with its
+  source (`src/lib/rizq.ts`).
+- **A wrong vowel put right:** "وَأَغْنِنِي بِفَضْلِكِ" (kasra) in "اللَّهُمَّ اكْفِنِي بِحَلاَلِكَ" now reads "بِفَضْلِكَ", as in
+  at-Tirmidhi 3563 (checked); also in the debt chapter. Recorded in `scripts/build-athkar.mjs` (TEXT_FIXES).
+- Checked in Chrome at phone and computer sizes: no page cut off (0 of 57, 33 and 27), every word and verse number on
+  the pages (6,606 words and 286 verses; 3,697 and 200), swipe, buttons, edge taps and arrow keys turn the right way,
+  bigger then smaller text comes back to the same page, reopening lands on the same page, offline works, no sideways
+  scroll.
+
 ## 2026-11-12: Al-Baqarah and Al Imran in Athkar, and three more dhikr
 
 - **A Quran section in the Athkar tab** (between the morning/evening athkar and the duas): **Surat al-Baqarah** (286

@@ -38,6 +38,7 @@ export function Sheet({
   labelledBy,
   style,
   wide = false,
+  tall = false,
   children,
 }: {
   closing: boolean;
@@ -47,6 +48,8 @@ export function Sheet({
   style?: CSSProperties;
   /** A little wider on computers (the match sheet's lineups need the room). */
   wide?: boolean;
+  /** Always the full height on phones, not just as tall as its content (the Quran's pages need a fixed size). */
+  tall?: boolean;
   children: ReactNode;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -66,7 +69,7 @@ export function Sheet({
         aria-modal="true"
         aria-labelledby={labelledBy}
         tabIndex={-1}
-        className={`reader-panel absolute inset-x-0 bottom-0 flex max-h-[92dvh] flex-col overflow-hidden rounded-t-[26px] border-t border-line-2 bg-surface shadow-[0_-30px_80px_-20px_rgb(0_0_0/0.8)] outline-none sm:inset-y-0 sm:left-auto sm:right-0 sm:max-h-none sm:rounded-none sm:border-l sm:border-t-0 ${
+        className={`reader-panel absolute inset-x-0 bottom-0 flex max-h-[92dvh] ${tall ? "h-[92dvh] sm:h-auto" : ""} flex-col overflow-hidden rounded-t-[26px] border-t border-line-2 bg-surface shadow-[0_-30px_80px_-20px_rgb(0_0_0/0.8)] outline-none sm:inset-y-0 sm:left-auto sm:right-0 sm:max-h-none sm:rounded-none sm:border-l sm:border-t-0 ${
           wide ? "sm:w-[min(640px,100vw)]" : "sm:w-[min(580px,100vw)]"
         }`}
       >
