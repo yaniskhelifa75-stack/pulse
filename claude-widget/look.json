@@ -1,0 +1,59 @@
+{
+  "level": 1,
+  "use": "personal",
+  "core": "next prayer name, its London time and a live countdown; today's five prayer times; after Isha, tomorrow's Fajr",
+  "asked": "Pulse's look: near-black #05060b with gold #ffd36b accent",
+  "theme": false,
+  "build": "holidays",
+  "things": ["mosque prayer-times board", "sun path over the horizon", "crescent moon", "prayer mat", "tasbih beads", "minaret clock"],
+  "ideas": [
+    {
+      "name": "Mosque times board",
+      "body": "near-black board, rows of the five prayers in gold-on-black digits like a masjid jamaat board, the next row lit gold",
+      "holds": "hero line holds the next prayer and its live countdown; the lit row holds which prayer is next; rows hold each time",
+      "detail": "no clock face, no ornament, no minaret drawing",
+      "own": false,
+      "ground": "#05060B, #121624, #FFD36B, #EEF1F8, dark twin #05060B",
+      "type": "rounded",
+      "rows": "name left, time right in monospaced digits, past ones faded, next one in a gold band",
+      "fit": 5,
+      "calm": false
+    },
+    {
+      "name": "Sun path",
+      "body": "a thin arc from Fajr to Isha across the widget with gold ticks for each prayer and a dot for now",
+      "holds": "tick positions hold the prayer times, the dot holds now, the label under the next tick holds the countdown",
+      "detail": "no sun or moon pictures",
+      "own": false,
+      "ground": "#05060B, #1A2033, #FFD36B, #A6AEC2, dark twin #05060B",
+      "type": "rounded",
+      "rows": "no rows: the arc carries the day",
+      "fit": 3,
+      "calm": false
+    },
+    {
+      "name": "Countdown hero",
+      "body": "one huge gold countdown with the prayer name above it, nothing else",
+      "holds": "countdown is the hero, name and time above",
+      "detail": "no list of the day",
+      "own": false,
+      "ground": "#05060B, #FFD36B, #EEF1F8, dark twin #05060B",
+      "type": "rounded",
+      "rows": "none",
+      "fit": 3,
+      "calm": false
+    },
+    {
+      "name": "Plain card",
+      "body": "white card, ink text, one gold accent on the next prayer",
+      "holds": "first line the next prayer and countdown, then the day's times",
+      "detail": "no fill bands",
+      "own": false,
+      "ground": "#FFFFFF, #F2F2F5, #9A6B00, #17181F, dark twin #121419",
+      "type": "default",
+      "rows": "name left, time right, next in gold weight",
+      "fit": 4,
+      "calm": true
+    }
+  ]
+}

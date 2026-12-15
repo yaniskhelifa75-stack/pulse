@@ -1,0 +1,8 @@
+# Made by the widget checker each run; only widget.js, widget.json and look.json are the source.
+*.svg
+index.html
+preview.json
+start.js
+.rounds.json
+kept/
+kept

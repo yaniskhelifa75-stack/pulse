@@ -1,0 +1,21 @@
+{"skill": "55f45c6a.ffa0c309", "harness": "1.1", 
+  "name": "Prayer Times",
+  "prompt": "A widget on my iPhone that shows the prayer times and a countdown to the next prayer, using the same data as my Pulse app (the London Unified Prayer Timetable). After Isha the next prayer is tomorrow's Fajr. It looks clean and matches Pulse: near-black with Pulse's gold.",
+  "look": {
+    "level": 1,
+    "style": "Plain card",
+    "idea": "Which prayer is next, when, and how long until it",
+    "hero": "The next prayer's name over its live countdown",
+    "archetype": "number",
+    "palette": "Pulse's near-black #05060B in both modes, soft white ink, Pulse's gold #FFD36B for the next prayer, the countdown and the bar",
+    "type": "default, hero bold, the next row semibold, times in monospaced digits"
+  },
+  "hosts": [],
+  "location": false,
+  "settings": [],
+  "connector": null,
+  "updates": [
+    { "kind": "clock", "origin": "asked", "words": "a countdown to the next prayer", "every": "second" },
+    { "kind": "clock", "origin": "inferred", "every": 240 }
+  ]
+}

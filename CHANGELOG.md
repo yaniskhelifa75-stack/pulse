@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-15: The 2027 prayer timetable, and an iPhone prayer-times widget
+
+- **2027 is in.** London Unified published 2027, so `src/data/prayer-times.json` now covers 2026 and 2027 (730 days),
+  built by `node scripts/build-prayer-times.mjs 2027`. Without it, Pulse would have fallen back to calculated times
+  from 1 January.
+- **An iPhone widget** (`ios/`): a small Pulse Prayer app whose widget shows the next prayer, its time and a live
+  countdown, from that same file. Small and medium Home Screen sizes, three Lock Screen styles, light and dark. See
+  `ios/README.md` for the Xcode setup. Checked on the Mac without Xcode: 22 timetable checks (after Isha, before Fajr,
+  the new year, both clock changes, a missing year, a phone on New York time) and every face rendered
+  (`ios/widget-previews.png`); the iOS build itself needs Xcode.
+- **A Claude app widget too** (`claude-widget/`): the same next prayer and live countdown, in Pulse's colours, as a
+  widget of the Claude app on the iPhone (iOS 26.4+), with no Xcode. It carries the timetable from 14 Dec 2026 to
+  31 Dec 2027, packed into the code. Published as the private Claude artifact "Prayer Times".
+
 ## 2026-11-13: The surahs as a book you page through, and duas for rizq
 
 - **Pages like a book.** Al-Baqarah and Al Imran are now laid out in pages that fit the screen exactly (about 57 and 33
