@@ -1294,11 +1294,13 @@
     box-shadow: 0 0 46px -18px color-mix(in srgb, var(--accent) 80%, transparent);
     -webkit-user-select: none;
     user-select: none;
+    -webkit-touch-callout: none; /* no iPhone pop-up on a long press */
     touch-action: manipulation; /* fast repeated taps, no double-tap zoom */
     -webkit-tap-highlight-color: transparent;
     transition: transform 0.12s var(--ease-soft);
   }
-  .tasbih-button:active {
+  .tasbih-button:active,
+  .tasbih-button[data-holding] {
     transform: scale(0.97);
   }
   .tasbih-button:focus-visible {
@@ -2566,6 +2568,7 @@
   .card:hover .card__img,
   .athkar-card:active,
   .tasbih-button:active,
+  .tasbih-button[data-holding],
   .cta:active,
   .tv-poster:hover .tv-play,
   .tv-poster:focus-visible .tv-play {

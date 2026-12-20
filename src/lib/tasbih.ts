@@ -11,19 +11,20 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { PrayerResponse } from "./types";
 import { usePrayerTimes } from "./usePrayerTimes";
 
+/** `pace`: how often it counts while the button is held, in ms: quick on purpose, longer for the longer phrases. */
 export const TASBIH_PHRASES = [
-  { id: "subhan", ar: "سُبْحَانَ اللَّهِ", en: "SubhanAllah" },
-  { id: "hamd", ar: "الْحَمْدُ لِلَّهِ", en: "Alhamdulillah" },
-  { id: "akbar", ar: "اللَّهُ أَكْبَرُ", en: "Allahu Akbar" },
-  { id: "istighfar", ar: "أَسْتَغْفِرُ اللَّهَ", en: "Astaghfirullah" },
-  { id: "tahlil", ar: "لَا إِلَهَ إِلَّا اللَّهُ", en: "La ilaha illallah" },
-  { id: "bihamdih", ar: "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ", en: "SubhanAllahi wa bihamdihi" },
-  { id: "salawat", ar: "اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ", en: "Salawat on the Prophet" },
-  { id: "hasbi", ar: "حَسْبِيَ اللَّهُ وَنِعْمَ الْوَكِيلُ", en: "Hasbiyallahu wa ni'mal wakil" },
+  { id: "subhan", ar: "سُبْحَانَ اللَّهِ", en: "SubhanAllah", pace: 350 },
+  { id: "hamd", ar: "الْحَمْدُ لِلَّهِ", en: "Alhamdulillah", pace: 350 },
+  { id: "akbar", ar: "اللَّهُ أَكْبَرُ", en: "Allahu Akbar", pace: 350 },
+  { id: "istighfar", ar: "أَسْتَغْفِرُ اللَّهَ", en: "Astaghfirullah", pace: 420 },
+  { id: "tahlil", ar: "لَا إِلَهَ إِلَّا اللَّهُ", en: "La ilaha illallah", pace: 520 },
+  { id: "bihamdih", ar: "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ", en: "SubhanAllahi wa bihamdihi", pace: 560 },
+  { id: "salawat", ar: "اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ", en: "Salawat on the Prophet", pace: 700 },
+  { id: "hasbi", ar: "حَسْبِيَ اللَّهُ وَنِعْمَ الْوَكِيلُ", en: "Hasbiyallahu wa ni'mal wakil", pace: 770 },
   // The two duas below are Quran verses, worded exactly as the Quran (Quran.com's plain-script text): Musa's dua,
   // Al-Qasas 28:24, and Yunus's dua, Al-Anbiya 21:87 (its "لَّا" after "أَن" is read "لَا" when said on its own).
-  { id: "musa", ar: "رَبِّ إِنِّي لِمَا أَنزَلْتَ إِلَيَّ مِنْ خَيْرٍ فَقِيرٌ", en: "Dua of Musa (Al-Qasas 28:24)" },
-  { id: "yunus", ar: "لَا إِلَٰهَ إِلَّا أَنتَ سُبْحَانَكَ إِنِّي كُنتُ مِنَ الظَّالِمِينَ", en: "Dua of Yunus (Al-Anbiya 21:87)" },
+  { id: "musa", ar: "رَبِّ إِنِّي لِمَا أَنزَلْتَ إِلَيَّ مِنْ خَيْرٍ فَقِيرٌ", en: "Dua of Musa (Al-Qasas 28:24)", pace: 1400 },
+  { id: "yunus", ar: "لَا إِلَٰهَ إِلَّا أَنتَ سُبْحَانَكَ إِنِّي كُنتُ مِنَ الظَّالِمِينَ", en: "Dua of Yunus (Al-Anbiya 21:87)", pace: 1600 },
 ] as const;
 
 export type TasbihPhrase = (typeof TASBIH_PHRASES)[number];

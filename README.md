@@ -64,7 +64,8 @@ On your Mac, `npm run dev` still works exactly as before, with no password.
 
 Features:
 
-- **Tasbih counter** on the Athkar tab: press the big round button each time you say the phrase.
+- **Tasbih counter** on the Athkar tab: press the big round button each time you say the phrase, or
+  hold your finger on it and it counts by itself, at a quick pace set for each phrase (`pace` in `src/lib/tasbih.ts`).
   Pick the phrase and a target (33, 99, 100 or no limit); each phrase keeps its own count, saved in this browser.
   Every count goes back to 0 at Fajr each day (London time, from the prayer timetable).
 - **London weather** under the date: the temperature, what it's like, feels-like, today's high and low, and one

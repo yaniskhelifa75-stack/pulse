@@ -1,6 +1,8 @@
 "use client";
 
 // The tasbih counter: a big round button you press each time you say the phrase, like a hand counter (1, 2, 3...).
+// - Or keep your finger on it: it counts by itself, at a quick pace set for each phrase (`pace` in
+//   src/lib/tasbih.ts), until you lift it. A scroll that starts on the button counts nothing.
 // - Pick the phrase (سبحان الله, الحمد لله, أستغفر الله...) and a target (33, 99, 100 or no limit). The ring fills
 //   towards the target; reaching it gives a short buzz on phones that support it (Android; iPhones don't allow it)
 //   and the next round starts.
@@ -9,13 +11,15 @@
 //   day.
 // - On the Athkar tab only.
 
-import { useEffect, useId, useState, type CSSProperties } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
 import { TASBIH_PHRASES, TASBIH_TARGETS, useTasbih } from "@/lib/tasbih";
 import { ResetIcon } from "./Icons";
 
 const ACCENT = { ["--accent" as string]: "var(--color-prayer)" } as CSSProperties;
 const R = 46;
 const CIRCUMFERENCE = 2 * Math.PI * R;
+/** How long a finger rests on the button before it counts as holding, not tapping. */
+const HOLD_AFTER_MS = 350;
 
 function buzz(ms: number): void {
   try {
@@ -41,13 +45,81 @@ function CounterCircle({ onPressed }: { onPressed?: (next: number, target: numbe
     onPressed?.(next, target);
   };
 
+  const button = useRef<HTMLButtonElement>(null);
+  const pointer = useRef<number | null>(null); // the finger on the button
+  const wait = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const wasHeld = useRef(false); // the click that follows a hold isn't one more
+  const [holding, setHolding] = useState(false);
+
+  const release = () => {
+    clearTimeout(wait.current);
+    pointer.current = null;
+    setHolding(false);
+  };
+  const onPointerDown = (e: PointerEvent) => {
+    if (!e.isPrimary || e.button !== 0) return;
+    release();
+    pointer.current = e.pointerId;
+    wasHeld.current = false;
+    wait.current = setTimeout(() => {
+      wasHeld.current = true;
+      setHolding(true);
+    }, HOLD_AFTER_MS);
+  };
+  const onPointerEnd = (e: PointerEvent) => {
+    if (e.pointerId === pointer.current) release();
+  };
+  const onClick = (e: MouseEvent) => {
+    // detail 0: a keyboard or screen reader press, never the end of a hold
+    if (wasHeld.current && e.detail !== 0) return;
+    press();
+  };
+
+  const tick = useEffectEvent(press);
+  const letGo = useEffectEvent(release);
+  useEffect(() => {
+    if (!holding) return;
+    const first = setTimeout(tick, 0);
+    const id = setInterval(tick, phrase.pace);
+    return () => {
+      clearTimeout(first);
+      clearInterval(id);
+    };
+  }, [holding, phrase.pace]);
+
+  useEffect(() => {
+    const el = button.current;
+    // While holding, a finger that drifts a little must not scroll the page (which would end the hold).
+    const onTouchMove = (e: TouchEvent) => {
+      if (wasHeld.current && pointer.current !== null && e.cancelable) e.preventDefault();
+    };
+    const onAway = () => letGo();
+    el?.addEventListener("touchmove", onTouchMove, { passive: false });
+    window.addEventListener("blur", onAway);
+    document.addEventListener("visibilitychange", onAway);
+    return () => {
+      clearTimeout(wait.current);
+      el?.removeEventListener("touchmove", onTouchMove);
+      window.removeEventListener("blur", onAway);
+      document.removeEventListener("visibilitychange", onAway);
+    };
+  }, []);
+
   return (
     <button
+      ref={button}
       type="button"
       className="tasbih-button"
       data-reached={reached || undefined}
-      onClick={press}
-      aria-label={`Tasbih, ${phrase.en}: ${count}${target ? `, ${shownInRound} of ${target}` : ""}. Press to count one more.`}
+      data-holding={holding || undefined}
+      onClick={onClick}
+      onPointerDown={onPointerDown}
+      onPointerUp={onPointerEnd}
+      onPointerCancel={onPointerEnd}
+      onLostPointerCapture={onPointerEnd}
+      onPointerLeave={onPointerEnd}
+      onContextMenu={(e) => e.preventDefault()}
+      aria-label={`Tasbih, ${phrase.en}: ${count}${target ? `, ${shownInRound} of ${target}` : ""}. Press to count one more, or hold to keep counting.`}
     >
       <svg viewBox="0 0 100 100" className="tasbih-ring" aria-hidden>
         <circle cx="50" cy="50" r={R} className="tasbih-ring__track" />
@@ -141,7 +213,7 @@ export function Tasbih() {
         </button>
       </div>
 
-      <p className="mt-4 text-[12.5px] text-faint">Every count goes back to 0 at Fajr{resetsAt ? `, next at ${resetsAt}` : ""}.</p>
+      <p className="mt-4 text-[12.5px] text-faint">Tap to count one, or hold to keep counting. Every count goes back to 0 at Fajr{resetsAt ? `, next at ${resetsAt}` : ""}.</p>
 
       <p className="sr-only" aria-live="polite">
         {said}
