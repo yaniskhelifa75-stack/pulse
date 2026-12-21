@@ -3,8 +3,8 @@
 ## 2026-12-20: Hold the tasbih button to keep counting
 
 - **Hold instead of tapping.** Keep a finger on the tasbih button and it counts by itself until you lift it, at a
-  quick pace: every 0.35 seconds for سبحان الله, up to 1.6 seconds for Yunus's dua (`pace` in
-  `src/lib/tasbih.ts`, easy to change). A tap still counts one.
+  quick pace: every half second for سبحان الله, up to 2.3 seconds for Yunus's dua (`pace` in
+  `src/lib/tasbih.ts`, easy to change), while the gold ring fills in one smooth sweep. A tap still counts one.
 - Checked in Chrome at phone size with touch: taps, holding, a finger that drifts while holding, a scroll that starts on
   the button (counts nothing), mouse and keyboard. Not yet checked on an iPhone.
 

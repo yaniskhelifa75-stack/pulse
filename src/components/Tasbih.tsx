@@ -2,7 +2,8 @@
 
 // The tasbih counter: a big round button you press each time you say the phrase, like a hand counter (1, 2, 3...).
 // - Or keep your finger on it: it counts by itself, at a quick pace set for each phrase (`pace` in
-//   src/lib/tasbih.ts), until you lift it. A scroll that starts on the button counts nothing.
+//   src/lib/tasbih.ts), until you lift it, and the ring fills in one smooth sweep meanwhile. A scroll that starts on
+//   the button counts nothing.
 // - Pick the phrase (سبحان الله, الحمد لله, أستغفر الله...) and a target (33, 99, 100 or no limit). The ring fills
 //   towards the target; reaching it gives a short buzz on phones that support it (Android; iPhones don't allow it)
 //   and the next round starts.
@@ -69,21 +70,70 @@ function CounterCircle({ onPressed }: { onPressed?: (next: number, target: numbe
   const onPointerEnd = (e: PointerEvent) => {
     if (e.pointerId === pointer.current) release();
   };
+  const onPointerUp = (e: PointerEvent) => {
+    if (e.pointerId !== pointer.current) return;
+    // A press a little too long to be a tap, let go before the ring reached the first count: still one.
+    if (wasHeld.current && ticksHeld.current === 0) press();
+    release();
+  };
   const onClick = (e: MouseEvent) => {
     // detail 0: a keyboard or screen reader press, never the end of a hold
     if (wasHeld.current && e.detail !== 0) return;
     press();
   };
 
-  const tick = useEffectEvent(press);
+  const fill = useRef<SVGCircleElement>(null);
+  const lastTick = useRef(0); // when the last count while holding landed (performance.now())
+  const ticksHeld = useRef(0); // counts made by this hold so far
+  const drawn = useRef(0); // how full the sweep last drew the ring (0 to 1)
+
+  const tick = useEffectEvent(() => {
+    lastTick.current = performance.now();
+    ticksHeld.current += 1;
+    press();
+  });
   const letGo = useEffectEvent(release);
+  /** While holding, the ring sweeps on smoothly between counts instead of jumping one step per count. */
+  const drawSweep = useEffectEvent((now: number) => {
+    const el = fill.current;
+    if (!el || !target) return;
+    // The ring fills towards the next count, which lands as it gets there. Just finished a round: it stays full for a
+    // moment, then the new round fills from empty.
+    const f = Math.min((now - lastTick.current) / phrase.pace, 1);
+    let part = reached ? (f < 0.3 ? 1 : f / target) : (inRound + f) / target;
+    // In the instant a count lands, the clock has restarted but the count isn't drawn yet: never step back for that.
+    const back = drawn.current - part;
+    if (!reached && back > 0 && back < 1.5 / target) part = drawn.current;
+    drawn.current = part;
+    el.style.strokeDashoffset = String(CIRCUMFERENCE * (1 - Math.min(part, 1)));
+  });
+  const settle = useEffectEvent(() => {
+    // Back to the real count, easing over the gap from the sweep (the CSS transition).
+    const el = fill.current;
+    if (!el) return;
+    el.style.transition = "";
+    el.style.strokeDashoffset = String(CIRCUMFERENCE * (1 - progress));
+  });
   useEffect(() => {
     if (!holding) return;
-    const first = setTimeout(tick, 0);
+    lastTick.current = performance.now();
+    ticksHeld.current = 0;
+    drawn.current = 0;
     const id = setInterval(tick, phrase.pace);
+    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let frame = 0;
+    const loop = (now: number) => {
+      drawSweep(now);
+      frame = requestAnimationFrame(loop);
+    };
+    if (smooth && fill.current) {
+      fill.current.style.transition = "none";
+      frame = requestAnimationFrame(loop);
+    }
     return () => {
-      clearTimeout(first);
       clearInterval(id);
+      cancelAnimationFrame(frame);
+      if (smooth) settle();
     };
   }, [holding, phrase.pace]);
 
@@ -114,7 +164,7 @@ function CounterCircle({ onPressed }: { onPressed?: (next: number, target: numbe
       data-holding={holding || undefined}
       onClick={onClick}
       onPointerDown={onPointerDown}
-      onPointerUp={onPointerEnd}
+      onPointerUp={onPointerUp}
       onPointerCancel={onPointerEnd}
       onLostPointerCapture={onPointerEnd}
       onPointerLeave={onPointerEnd}
@@ -125,6 +175,7 @@ function CounterCircle({ onPressed }: { onPressed?: (next: number, target: numbe
         <circle cx="50" cy="50" r={R} className="tasbih-ring__track" />
         {target ? (
           <circle
+            ref={fill}
             cx="50"
             cy="50"
             r={R}
