@@ -7,7 +7,7 @@
 //
 // The book's Arabic is kept exactly as the API gives it: nothing is retyped or re-vocalised, and the Quranic
 // passages in ﴿ ﴾ are never touched (the script checks this). Only spaces at the very start or end of an item are
-// trimmed, and one typing slip in the site's data is put right (TEXT_FIXES: a wrong vowel in item 136). The only real change is splitting chapter 27 (أذكار الصباح والمساء) into two lists,
+// trimmed, and two typing slips in the site's data are put right (TEXT_FIXES: a wrong vowel in items 98 and 136). The only real change is splitting chapter 27 (أذكار الصباح والمساء) into two lists,
 // the way the book's own notes describe:
 //   - Morning: every item except the evening-only one (97). The book's bracketed evening notes
 //     ("[وإذا أمسى قال: ...]") are removed.
@@ -103,8 +103,12 @@ const COUNT_FIXES = { 83: 7 };
  * Typing slips in the site's data, put right (each must be found exactly once, and is listed when the script runs).
  * Item 136 ("اللَّهُمَّ اكْفِنِي بِحَلاَلِكَ عَنْ حَرَامِكَ...", at-Tirmidhi 3563) has "بِفَضْلِكِ", a kasra on the kaf, which
  * addresses Allah as feminine; the hadith reads "بِفَضْلِكَ", like "بِحَلاَلِكَ" and "حَرَامِكَ" in the same line.
+ * Item 98 (morning and evening) has "نَبَيِّنَا", a fatha on the ba; "our Prophet" is "نَبِيِّنَا", with a kasra.
  */
-const TEXT_FIXES = { 136: [["بِفَضْلِكِ", "بِفَضْلِكَ"]] };
+const TEXT_FIXES = {
+  98: [["نَبَيِّنَا", "نَبِيِّنَا"]],
+  136: [["بِفَضْلِكِ", "بِفَضْلِكَ"]],
+};
 
 function fixedText(id, text) {
   let out = text;
@@ -194,11 +198,12 @@ const morning = [];
 const evening = [];
 const fixed = [];
 for (const it of me.items) {
-  const source = it.ARABIC_TEXT.trim();
+  const source = fixedText(it.ID, it.ARABIC_TEXT.trim());
   const repeat = COUNT_FIXES[it.ID] ?? repeatOf(it);
   const spoken = spokenCount(source);
   if (spoken !== repeat) fail(`Item ${it.ID}: REPEAT is ${it.REPEAT} but the text says ${spoken} (add it to COUNT_FIXES only if the book's text is right)`);
   if (COUNT_FIXES[it.ID]) fixed.push(`${it.ID}: REPEAT ${it.REPEAT} -> ${repeat}, as the text says`);
+  if (TEXT_FIXES[it.ID]) fixed.push(`${it.ID}: ${TEXT_FIXES[it.ID].map(([a, b]) => `${a} -> ${b}`).join(", ")}`);
 
   const text = source.replace(EVENING_NOTE, "").trim();
   if (quranParts(text).join("|") !== quranParts(source).join("|")) fail(`Item ${it.ID}: a Quranic passage changed`);

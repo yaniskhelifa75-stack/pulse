@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-22: A wrong vowel put right in the athkar
+
+- The prayer on the Prophet in the morning and evening athkar (Hisn al-Muslim, item 98) now reads نَبِيِّنَا. The book's site
+  has a slip there (نَبَيِّنَا). It is listed in `TEXT_FIXES` in `scripts/build-athkar.mjs`, so a rebuild keeps it.
+
 ## 2026-12-20: Hold the tasbih button to keep counting
 
 - **Hold instead of tapping.** Keep a finger on the tasbih button and it counts by itself until you lift it, at a
